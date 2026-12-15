@@ -22,7 +22,7 @@ const MapView = (() => {
   const WALL = [[99.6, 39.8], [102.0, 38.6], [104.2, 37.6], [106.4, 38.4], [107.6, 39.4], [109.5, 39.2], [111.0, 40.0], [112.6, 40.4], [114.2, 40.8], [115.8, 40.6], [117.2, 40.4], [118.6, 40.1], [119.6, 39.9]];
   let base = null, baseSeason = null, over = null, prov = null, land = null, cv, ctx, wrap;
   const cam = { x: MW / 2, y: MH / 2, z: 1 };
-  let onPeek = null, onPeekEnd = null, peeked = false; // 59차: 길게 눌러 도시 미리보기(손을 떼면 닫힘)
+  let onPeek = null, onPeekEnd = null, peeked = false, swallow = false; // 59차: 길게 눌러 도시 미리보기(손을 떼면 닫힘)
   let onTap = null, highlight = new Set(), selected = -1, dirty = true, marks = [];
   function vnoise(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; const h = (a, b) => (hashStr(a + ',' + b + ',' + s) % 1000) / 1000; const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v; }
   function buildLand() {
@@ -147,7 +147,7 @@ const MapView = (() => {
   function zoomAt(z, sx, sy) { const r = cv.getBoundingClientRect(); const s0 = scale(); const wx = cam.x + (sx - r.left - vw / 2) / s0, wy = cam.y + (sy - r.top - vh / 2) / s0; cam.z = clamp(z, 1, 4.5); const s1 = scale(); cam.x = wx - (sx - r.left - vw / 2) / s1; cam.y = wy - (sy - r.top - vh / 2) / s1; clampCam(); dirty = true; }
   function zoomBy(f) { const r = cv.getBoundingClientRect(); zoomAt(cam.z * f, r.left + vw / 2, r.top + vh / 2); }
   const toScreen = (lon, lat) => { const s = scale(); return [(pxX(lon) - cam.x) * s + vw / 2, (pxY(lat) - cam.y) * s + vh / 2]; };
-  function tap(sx, sy) { if (peeked) return; const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bi = -1; for (const c of CITIES) { const [cx, cy] = toScreen(c.lon, c.lat); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bi = c.id; } } const thr = Math.max(26, 1.2 * scale() * 10); if (bi >= 0 && best < thr) { Audio8.sfx('tap'); onTap && onTap(bi); } }
+  function tap(sx, sy) { if (peeked || swallow) return; const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bi = -1; for (const c of CITIES) { const [cx, cy] = toScreen(c.lon, c.lat); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bi = c.id; } } const thr = Math.max(26, 1.2 * scale() * 10); if (bi >= 0 && best < thr) { Audio8.sfx('tap'); onTap && onTap(bi); } }
   function centerOn(cid, z) { const c = CITIES[cid]; if (z) cam.z = z; cam.x = pxX(c.lon); cam.y = pxY(c.lat); clampCam(); dirty = true; }
   // 지도 위 이동 연출 (출진 부대·수송 수레 스프라이트)
   let flies = [];
@@ -283,7 +283,7 @@ const MapView = (() => {
   }
   return {
     get _cs() { return lastCs; }, attach, buildOverlay, centerOn, zoomBy, wxDens,
-    screenOf(id) { const c = CITIES[id], [x, y] = toScreen(c.lon, c.lat), r = cv.getBoundingClientRect(); return [x + r.left, y + r.top]; }, set onTap(f) { onTap = f; }, set onPeek(f) { onPeek = f; }, set onPeekEnd(f) { onPeekEnd = f; }, setHighlight(ids) { highlight = new Set(ids || []); dirty = true; }, select(id) { selected = id; dirty = true; },
+    swallowTap() { swallow = true; setTimeout(() => { swallow = false; }, 450); }, screenOf(id) { const c = CITIES[id], [x, y] = toScreen(c.lon, c.lat), r = cv.getBoundingClientRect(); return [x + r.left, y + r.top]; }, set onTap(f) { onTap = f; }, set onPeek(f) { onPeek = f; }, set onPeekEnd(f) { onPeekEnd = f; }, setHighlight(ids) { highlight = new Set(ids || []); dirty = true; }, select(id) { selected = id; dirty = true; },
     setMarks(m) { marks = m || []; dirty = true; }, fly, redraw() { dirty = true; }, invalidate() { over = null; dirty = true; }, get cam() { return cam; }
   };
 })();

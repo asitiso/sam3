@@ -38,11 +38,11 @@ const Cmd = (() => {
     if (v === 'war') return war(cid); if (v === 'move') return move(cid); if (v === 'draft') return draft(cid);
     if (v === 'train') return train(cid); if (v === 'dist') return dist(cid); if (v === 'trans') return trans(cid); if (v === 'drill') return drill(cid); if (v === 'supply') return supply(cid);
   }
-  async function war(cid) {
+  async function war(cid, pre) { // pre = 목표 도시(미리보기 카드의 「출진 대상으로」): 목표 선택 표를 건너뛴다
     const c = C(cid), f = c.f;
     const tg = CITIES[cid].adj.filter(j => C(j).f >= 0 && C(j).f !== f && !Game.isAlly(f, C(j).f));
     if (!tg.length) { await msg(CITIES[cid].adj.some(j => C(j).f < 0) ? '인접한 적 도시가 없습니다. 빈 도시는 [이동]으로 점령할 수 있습니다.' : '공격할 수 있는 인접 도시가 없습니다.'); return; }
-    const t = await pickCity('출진할 목표 도시', tg, null, true); if (t === null) return;
+    const t = pre != null && tg.includes(pre) ? pre : await pickCity('출진할 목표 도시', tg, null, true); if (t === null) return;
     const offs = await pickOff(cid, '출진 무장 선택 (최대 10명, 첫 번째가 총대장)', { multi: true, max: 10, filter: o => o.sol > 0, none: '병사를 거느린 무장이 없습니다.', info: s => '병력 ' + fmt(s.reduce((a, o) => a + o.sol, 0)) + (War.jointPairs(s).length ? ' · 의형제 합동 출진 ' + War.jointPairs(s).slice(0, 2).map(p => p[0].n + '·' + p[1].n).join(', ') + ' (공격 +4%, 수비 +3%)' : '') });
     if (!offs) return;
     if (offs.length >= Game.serving(cid).length && Game.serving(cid).length > 0) { if (!await UI.confirm('모든 무장이 출진하면 ' + CITIES[cid].n + '이(가) 비게 됩니다. 패배하면 도시를 잃습니다. 계속합니까?')) return; }

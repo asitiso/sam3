@@ -444,8 +444,22 @@ const Battle = (() => {
     const ptrs = new Map(); let st = null, moved = false, pin = null;
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { st = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; moved = true; } });
     cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (pin && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; view.z = clamp(pin.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d, 1, 3); clampView(); dirty = true; } else if (st && ptrs.size === 1) { const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.ox = st.ox + dx; view.oy = st.oy + dy; clampView(); dirty = true; } } });
+    // 60차: 전장을 길게 누르면 그 칸의 부대·지형 카드를 보여 준다 (적 부대도 선택하지 않고 확인, 손을 떼면 닫힘 · 이어지는 탭은 무시)
+    let pT = 0; const pEnd = () => { clearTimeout(pT); document.querySelectorAll('.peek.bpk').forEach(p => p.remove()); };
+    cv.addEventListener('pointerdown', e => { pEnd(); bpeeked = false; const px = e.clientX, py = e.clientY; pT = setTimeout(() => { if (moved || ptrs.size !== 1 || !B || B.over) return; const h = hexAt(px, py); if (!h) return; bpeeked = true; peekHex(h[0], h[1], px, py); }, 480); });
+    cv.addEventListener('pointermove', e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) pEnd(); });
+    cv.addEventListener('pointerup', () => setTimeout(() => { pEnd(); bpeeked = false; }, 0)); cv.addEventListener('pointercancel', () => { pEnd(); bpeeked = false; }); cv.addEventListener('contextmenu', e => e.preventDefault());
     const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pin = null; if (!ptrs.size) { if (!moved) tapAt(e.clientX, e.clientY); st = null; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); st = null; pin = null; });
+  }
+  let bpeeked = false;
+  function peekHex(x, y, sx, sy) {
+    const u = unitAt(x, y), t = TER[B.map[y][x]], ty = u ? TYPE[u.type] : null, rows = [];
+    rows.push(el('div', {}, el('b', {}, t.n), ' · 방어 ×' + t.def + (B.fire[y][x] > 0 ? ' · 불길' : '') + ' · 이동비용 보병 ' + t.cost[0] + (t.burn ? ' · 화공 ' + Math.round(t.burn * 100) + '%' : '')));
+    if (u && u.alive) rows.push(el('div', {}, el('b', {}, u.o.n + (u.lead ? ' [대장]' : '')), ' — ' + Game.fname(B.f[u.side]) + ' · ' + (ty ? ty.n : u.type)), el('div', { class: 'pk' }, el('span', { class: 'dim' }, '병력'), el('span', {}, fmt(u.sol) + ' / ' + fmt(u.sol0) + ' (' + Math.round(u.sol / Math.max(1, u.sol0) * 100) + '%)'), el('span', { class: 'dim' }, '능력'), el('span', {}, '무' + S(u.o, 'w') + ' 지' + S(u.o, 'i') + ' 육' + S(u.o, 'l') + ' 수' + S(u.o, 'v'))), el('div', { class: 'dim' }, (u.conf ? '혼란 · ' : '') + (u.acted ? '행동완료' : u.moved ? '이동함' : '대기 중')));
+    else rows.push(el('div', { class: 'dim' }, '비어 있는 칸'));
+    const card = el('div', { class: 'peek bpk' }, ...rows); document.body.append(card); const r = card.getBoundingClientRect();
+    card.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, sx - r.width / 2)) + 'px'; card.style.top = Math.max(4, sy - r.height - 36 < 4 ? sy + 36 : sy - r.height - 36) + 'px';
   }
   function hexAt(sx, sy) { const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bh = null; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) { const [cx, cy] = hc(i, j); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bh = [i, j]; } } return best < view.s * 1.05 ? bh : null; }
   // ---------- 타일 생성 (절차적 도트) ----------
@@ -698,7 +712,7 @@ const Battle = (() => {
     return best;
   }
   function tapAt(sx, sy) {
-    if (!B || B.over) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
+    if (!B || B.over || bpeeked) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
     if (B.setup.watch) { A(B.fast ? '▶ 보통 속도' : '» 빨리 감기', () => { B.fast = !B.fast; renderSide(); }, false, 'gold'); }
     else if (B.mode === 'target') {
       if (B.targets && B.targets.some(([a, b]) => a === x && b === y)) { const k = B.tkind; B.mode = 'idle'; B.targets = null; doAction(B.sel, k, x, y); } else Audio8.sfx('err');
@@ -1151,5 +1165,5 @@ const Battle = (() => {
     if (!B) return;
     B.sel = null; dirty = true;
   }
-  return { run, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
+  return { run, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
 })();
