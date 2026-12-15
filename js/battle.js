@@ -458,8 +458,16 @@ const Battle = (() => {
     rows.push(el('div', {}, el('b', {}, t.n), ' · 방어 ×' + t.def + (B.fire[y][x] > 0 ? ' · 불길' : '') + ' · 이동비용 보병 ' + t.cost[0] + (t.burn ? ' · 화공 ' + Math.round(t.burn * 100) + '%' : '')));
     if (u && u.alive) rows.push(el('div', {}, el('b', {}, u.o.n + (u.lead ? ' [대장]' : '')), ' — ' + Game.fname(B.f[u.side]) + ' · ' + (ty ? ty.n : u.type)), el('div', { class: 'pk' }, el('span', { class: 'dim' }, '병력'), el('span', {}, fmt(u.sol) + ' / ' + fmt(u.sol0) + ' (' + Math.round(u.sol / Math.max(1, u.sol0) * 100) + '%)'), el('span', { class: 'dim' }, '능력'), el('span', {}, '무' + S(u.o, 'w') + ' 지' + S(u.o, 'i') + ' 육' + S(u.o, 'l') + ' 수' + S(u.o, 'v'))), el('div', { class: 'dim' }, (u.conf ? '혼란 · ' : '') + (u.acted ? '행동완료' : u.moved ? '이동함' : '대기 중')));
     else rows.push(el('div', { class: 'dim' }, '비어 있는 칸'));
+    const sl = B.sel; // 61차: 선택된 아군 부대가 이 적을 공격할 때의 예상 피해와 반격
+    if (u && u.alive && sl && sl.alive && sl.side !== u.side) {
+      const q = estAtk(sl, u), rg = (a, b) => a === b ? fmt(a) : fmt(a) + '~' + fmt(b);
+      rows.push(el('div', { class: 'est' }, el('div', {}, '▶ ' + sl.o.n + ' 공격 시' + (sl.acted ? ' (행동완료)' : '') + (q.amb ? ' · 복병 ×1.3' : '')),
+        el('div', { class: 'foe' }, '적 −' + rg(q.lo, q.hi) + ' (남는 병력 ' + rg(u.sol - q.hi, u.sol - q.lo) + ')' + (q.hi >= u.sol ? ' · 전멸 가능' : '')),
+        el('div', {}, q.ranged ? '원거리 공격 — 반격 없음' : q.hi >= u.sol && q.lo >= u.sol ? '반격 없음 (적 전멸)' : '반격 −' + rg(q.clo, q.chi) + ' (아군 남는 병력 ' + rg(sl.sol - q.chi, sl.sol - q.clo) + ')'),
+        q.d > q.reach ? el('div', { class: 'dim' }, '사거리 밖(거리 ' + q.d + ') — 인접해 싸운다고 가정 (지형은 현재 위치 기준)') : null));
+    }
     const card = el('div', { class: 'peek bpk' }, ...rows); document.body.append(card); const r = card.getBoundingClientRect();
-    card.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, sx - r.width / 2)) + 'px'; card.style.top = Math.max(4, sy - r.height - 36 < 4 ? sy + 36 : sy - r.height - 36) + 'px';
+    card.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, sx - r.width / 2)) + 'px'; card.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, sy - r.height - 36 < 4 ? sy + 36 : sy - r.height - 36)) + 'px';
   }
   function hexAt(sx, sy) { const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bh = null; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) { const [cx, cy] = hc(i, j); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bh = [i, j]; } } return best < view.s * 1.05 ? bh : null; }
   // ---------- 타일 생성 (절차적 도트) ----------
@@ -804,7 +812,7 @@ const Battle = (() => {
     return null;
   }
   const pEff = (s, k) => { let p = War.drillOf(B.f[s], k); const hum = f => f >= 0 && Game.F(f) && Game.F(f).human; if (Game.G.diff <= 1 && !hum(B.f[s]) && hum(B.f[1 - s])) p = Math.min(p, 40); return p; }; // 쉬움·보통: 플레이어와 싸우는 컴퓨터의 진형 숙련은 40까지만 인정
-  function dmg(a, d, ranged) {
+  function dmgRaw(a, d, ranged) { // 61차: 난수를 곱하기 전의 기대 피해 (dmg와 미리보기 estAtk가 같은 식을 쓴다)
     const ta = TER[B.map[a.y][a.x]], td = B.map[d.y][d.x];
     let atk = (lead(a) * 0.7 + S(a.o, 'w') * 0.3) * (0.6 + a.o.tr / 250) * (0.8 + a.o.arms / 500) * TYPE[a.type].atk;
     if (a.type === 'cav' && (B.map[a.y][a.x] === 'F' || B.map[a.y][a.x] === 'M')) atk *= 0.75;
@@ -837,7 +845,15 @@ const Battle = (() => {
     if (a.type === 'tiger' && (B.map[a.y][a.x] === 'P' || B.map[a.y][a.x] === 'G')) atk *= 1.15; // 호표기: 평지·초원 돌격 // 맹수병: 밀림·초원에서 강함
     if (Game.G.diff < 1 && B.f[d.side] >= 0 && Game.F(B.f[d.side]).human && !(B.f[a.side] >= 0 && Game.F(B.f[a.side]).human)) def *= 1 + (1 - Game.G.diff) * 0.35; // 낮은 난이도: 플레이어 부대 방어 보너스
     const base = a.sol * 0.11 + 120;
-    return Math.max(1, Math.round(base * atk / Math.max(10, def) * (0.85 + Math.random() * 0.3)));
+    return base * atk / Math.max(10, def);
+  }
+  function dmg(a, d, ranged, f = 0.85 + Math.random() * 0.3) { return Math.max(1, Math.round(dmgRaw(a, d, ranged) * f)); }
+  // 61차: u가 e를 지금 위치에서 공격할 때의 예상 피해 범위와 반격 범위 — doAction의 atk 분기와 같은 식(난수 계수 0.85~1.15, 복병 ×1.3, 반격은 줄어든 적 병력으로 계산하고 ×0.5)
+  function estAtk(u, e) {
+    const d0 = dist(u.x, u.y, e.x, e.y), rch = TYPE[u.type].range || 1, ranged = d0 > 1 && d0 <= rch, m = u.hid ? 1.3 : 1, raw = dmgRaw(u, e, ranged);
+    const one = f => Math.min(e.sol, Math.round(Math.max(1, Math.round(raw * f)) * m)), lo = one(.85), hi = one(1.15); let clo = 0, chi = 0;
+    if (!ranged) { const s0 = e.sol; try { e.sol = s0 - hi; clo = e.sol > 0 ? Math.min(u.sol, Math.round(dmg(e, u, false, .85) * .5)) : 0; e.sol = s0 - lo; chi = e.sol > 0 ? Math.min(u.sol, Math.round(dmg(e, u, false, 1.15) * .5)) : 0; } finally { e.sol = s0; } }
+    return { lo, hi, clo, chi, ranged, amb: !!u.hid, reach: rch, d: d0 };
   }
   async function doAction(u, k, x, y) {
     const e = unitAt(x, y);
@@ -1165,5 +1181,5 @@ const Battle = (() => {
     if (!B) return;
     B.sel = null; dirty = true;
   }
-  return { run, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
+  return { run, _est: estAtk, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
 })();

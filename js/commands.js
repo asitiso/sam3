@@ -38,6 +38,13 @@ const Cmd = (() => {
     if (v === 'war') return war(cid); if (v === 'move') return move(cid); if (v === 'draft') return draft(cid);
     if (v === 'train') return train(cid); if (v === 'dist') return dist(cid); if (v === 'trans') return trans(cid); if (v === 'drill') return drill(cid); if (v === 'supply') return supply(cid);
   }
+  // 61차: 출진 직전 아군 대 적 전력 비교 (정보가 없는 적은 대략값)
+  function cmpText(offs, t, f) {
+    const T = C(t), en = Game.serving(t).filter(o => o.f === T.f), kn = Game.known(f, t), sol = offs.reduce((a, o) => a + o.sol, 0), es = Game.citySol(t);
+    const av = (L, k) => L.length ? Math.round(L.reduce((a, o) => a + S(o, k), 0) / L.length) : 0, mx = (L, k) => L.reduce((a, o) => Math.max(a, S(o, k)), 0), tn = v => Math.floor(v / 10) * 10 + '대';
+    const ln = (k, nm) => nm + ' 평균 ' + av(offs, k) + ' (최고 ' + mx(offs, k) + ')  vs  ' + (kn ? '평균 ' + av(en, k) + ' (최고 ' + mx(en, k) + ')' : '약 ' + tn(av(en, k)) + ' (최고 ' + tn(mx(en, k)) + ' 안팎)');
+    return CITIES[t].n + ' 공략 — 아군 ' + offs.length + '명  vs  적 ' + (kn ? en.length + '명' : '약 ' + (Math.max(1, Math.round(en.length / 3) * 3)) + '명') + '\n병력  ' + fmt(sol) + '  vs  ' + (kn ? fmt(es) : Game.approxN(Math.max(5000, Math.round(es / 5000) * 5000))) + (es > 0 ? '  (아군/적 ×' + (sol / Math.max(1, es)).toFixed(1) + ')' : '') + '\n' + ln('w', '무력') + '\n' + ln('i', '지력') + (kn ? '\n도시 방어 ' + T.def : '\n(적정을 몰라 대략값입니다)') + '\n\n이대로 출진하시겠습니까?';
+  }
   async function war(cid, pre) { // pre = 목표 도시(미리보기 카드의 「출진 대상으로」): 목표 선택 표를 건너뛴다
     const c = C(cid), f = c.f;
     const tg = CITIES[cid].adj.filter(j => C(j).f >= 0 && C(j).f !== f && !Game.isAlly(f, C(j).f));
@@ -70,6 +77,7 @@ const Cmd = (() => {
       wp = {}; let cap = offs.length - 1;
       for (const k of KS) { const mx = Math.min(E[k], cap); if (mx < 1) continue; const n = await UI.number(War.WPN[k].n + ' 편성 (보유 ' + E[k] + '기)', { min: 0, max: mx, value: Math.min(mx, 1), step: 1, text: War.WPN[k].d + '\n무장 1명당 1기를 맡습니다. 전투에서 격파당하면 사라집니다.' }); if (n === null) return; wp[k] = n; cap -= n; }
     }
+    if (pre != null && !await UI.confirm(cmpText(order, t, f), { title: '출진 전 전력 비교' })) return;
     c.rice -= rice; c.gold -= gold; order.forEach(done);
     Audio8.sfx('march'); await UI.msg(lead.n + ' 등 ' + offs.length + '명이 ' + CITIES[t].n + '을(를) 향해 출진합니다!', { img: 'march', auto: 1400 }); await MapView.fly(cid, t, 'army', Game.factionColor(f));
     await War.attack(f, cid, t, order, rice, gold, wp);
@@ -993,5 +1001,5 @@ const Cmd = (() => {
     UI.toast('위임 설정: ' + r.length + '개 도시 · ' + ({ bal: '균형', dom: '내정 중시', mil: '군비 중시', def: '방어 전념' })[pol] + (Object.keys(dgx).some(k => dgx[k]) ? ' · 세부 지시 ' + Object.keys(dgx).filter(k => dgx[k]).length + '개' : '')); Main.refresh(cid);
     if (C(cid).deleg) { await msg('이 도시는 이제 태수가 통치합니다.'); Main.endTurn(); }
   }
-  return { get _lastP() { return lastP; }, corpsOrders, allyRec, bulkShip, offCompare, heirLost, wpIcon, tryRecruit, military, domestic, personnel, diplomacy, scheme, merchant, info, delegate, offDetail, cityDetail, handlePrisoner, monthlyAdvice, lifeWarn, heirm, rankm, join, absorb, war, move, draft, train, dist, trans, drill, price, search, recruit, reward, appoint, ricePrice };
+  return { _cmp: cmpText, get _lastP() { return lastP; }, corpsOrders, allyRec, bulkShip, offCompare, heirLost, wpIcon, tryRecruit, military, domestic, personnel, diplomacy, scheme, merchant, info, delegate, offDetail, cityDetail, handlePrisoner, monthlyAdvice, lifeWarn, heirm, rankm, join, absorb, war, move, draft, train, dist, trans, drill, price, search, recruit, reward, appoint, ricePrice };
 })();

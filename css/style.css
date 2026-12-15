@@ -330,3 +330,6 @@ img.tbanner{border-color:#8294e0;box-shadow:0 .15em .4em #0008}
 .peek.pin{pointer-events:auto;border-color:#fff}
 .peek .acts{display:flex;gap:.45em;flex-wrap:wrap;margin-top:.45em}
 .peek .acts .btn,.peek .acts button{min-height:max(2.8em,44px);min-width:max(4.6em,64px);padding:.35em .8em}
+
+/* 61차: 전투 카드의 예상 피해 */
+.peek .est{border-top:1px solid #567;margin-top:.3em;padding-top:.3em} .peek .est .foe{color:#ff9a88}
