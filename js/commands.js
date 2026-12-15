@@ -577,7 +577,8 @@ const Cmd = (() => {
   async function diplomacy(cid) {
     const c = C(cid), f = c.f;
     const grudgeNote = () => Game.grudgePen(T, f) > 0 ? '\n(상대가 동맹 파기를 원망하고 있어 수락률 −' + Math.round(Game.grudgePen(T, f) * 100) + '%p)' : ''; // 54차
-    const trustNote = () => grudgeNote() + (Game.trustPen(f) > 0 ? '\n(과거 동맹 파기로 신뢰가 낮아 수락률 −' + Math.round(Game.trustPen(f) * 100) + '%p)' : ''); // 53차: 거절 문구에도 이력 영향을 밝힌다
+    const amendNote = () => Game.amendsBonus(T, f) > 0 ? '\n(화해 사절의 효과로 수락률 +' + Math.round(Game.amendsBonus(T, f) * 100) + '%p, ' + Math.ceil(Game.amendsLeft(T, f) / 12 * 10) / 10 + '년 남음)' : ''; // 57차
+    const trustNote = () => amendNote() + grudgeNote() + (Game.trustPen(f) > 0 ? '\n(과거 동맹 파기로 신뢰가 낮아 수락률 −' + Math.round(Game.trustPen(f) * 100) + '%p)' : ''); // 53차: 거절 문구에도 이력 영향을 밝힌다
     const v = await UI.menu('외교', [{ label: '동맹', value: 'ally' }, { label: '혼인 동맹', value: 'wed', sub: '금 1000·장기 동맹' }, { label: '공동작전', value: 'joint' }, { label: '원조 요청', value: 'aid', sub: '동맹국에 금·쌀' }, { label: '화친 (선물)', value: 'gift' }, { label: '포로 교환', value: 'swap' }, { label: '화해 사절', value: 'amends', sub: '금·보물로 원한 풀기' }, { label: '항복 권고', value: 'surr' }, { label: '동맹 파기', value: 'break' }, { label: '천자 헌상', value: 'trib', sub: '관직·명성' }, { label: '관계 일람', value: 'rel' }], { cols: 4, text: '관직: ' + Game.TITLES[Game.G.emperorTitle[f] || 0] + ' · 명성 ' + Math.round(Game.G.fame[f] || 0) });
     if (!v) return;
     if (v === 'trib') { await tribute(cid); return; }
@@ -589,6 +590,7 @@ const Cmd = (() => {
     const filt = { aid: r => r.ally, wed: r => !(Game.G.wed || {})[Math.min(f, r.f) + '-' + Math.max(f, r.f)], ally: r => !r.ally, joint: r => r.ally, break: r => r.ally, swap: r => Game.G.offs.some(o => o.st === 'captive' && o.by === r.f && o.f === f), amends: r => Game.grudgeLeft(r.f, f) > 0 };
     const rows = facRows.filter(filt[v] || (() => true)), rec = v === 'ally' || v === 'wed';
     if (v === 'amends') cols.push({ k: 'gr', label: '원한', v: r => Game.grudgeLeft(r.f, f), f: r => Game.grudgeText(r.f, f) }); // 56차
+    if (rec && rows.some(r => Game.amendsBonus(r.f, f) > 0)) cols.push({ k: 'am', label: '화해 효과', v: r => Game.amendsBonus(r.f, f), f: r => Game.amendsBonus(r.f, f) > 0 ? '+' + Math.round(Game.amendsBonus(r.f, f) * 100) + '%p (' + Math.ceil(Game.amendsLeft(r.f, f) / 12 * 10) / 10 + '년)' : '-' }); // 57차
     if (rec) { rows.forEach(r => Object.assign(r, allyRec(f, r.f))); rows.sort((a, b) => b.pts - a.pts); cols.push({ k: 'pts', label: '추천', v: r => r.pts, f: r => r.mark }, { k: 'why', label: '근거' }); }
     if (!rows.length) { await msg(v === 'joint' || v === 'break' || v === 'aid' ? '동맹 세력이 없습니다.' : v === 'swap' ? '상대에게 잡힌 아군 포로가 없습니다.' : v === 'amends' ? '우리에게 원한을 품은 세력이 없습니다.' : '대상이 없습니다.'); return; }
     const t = await UI.table('대상 세력' + (rec ? ' — 동맹하면 유리한 상대 순' : ''), cols, rows, rec ? { width: 'min(100%,62em)', text: '추천 근거: 공동의 적 · 국력비 · 우호도 · 신뢰 이력(과거 동맹 파기는 감점) (머리글 탭: 정렬)'+(Game.trustPen(f)>0?' — 우리가 동맹을 깬 이력이 있어 수락률 −'+Math.round(Game.trustPen(f)*100)+'%p (동맹·혼인 동맹·공동작전·원조에 적용)':'')+'' } : {}); if (!t) return; const T = t[0].f, TR = ruler(T);
@@ -606,7 +608,7 @@ const Cmd = (() => {
     }
     if (v === 'wed') {
       if (c.gold < 1000) { await msg('혼인 동맹에는 예물로 금 1000이 필요합니다.'); return; }
-      const h = Game.hostile(f, T); const pw = clamp(0.25 + S(env, 'c') / 250 + (thPow > myPow ? -0.1 : 0.15) - h / 150 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) + (Game.isAlly(f, T) ? 0.2 : 0) + ((Game.G.emperorTitle[f] || 0) - (Game.G.emperorTitle[T] || 0)) * 0.03, 0.03, 0.85);
+      const h = Game.hostile(f, T); const pw = clamp(0.25 + S(env, 'c') / 250 + (thPow > myPow ? -0.1 : 0.15) - h / 150 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) + Game.amendsBonus(T, f) + (Game.isAlly(f, T) ? 0.2 : 0) + ((Game.G.emperorTitle[f] || 0) - (Game.G.emperorTitle[T] || 0)) * 0.03, 0.03, 0.85);
       await advise(cid, pw); c.gold -= 1000; done(env);
       if (!chance(pw)) { Game.addHost(f, T, 5); Audio8.sfx('err'); await UI.msg(TR.n + josa(TR.n, '은/는').slice(TR.n.length) + ' 혼담을 정중히 거절했습니다. (예물은 돌려받지 못했습니다)' + trustNote(), { o: TR }); return; }
       Game.G.wed = Game.G.wed || {}; Game.G.wed[Math.min(f, T) + '-' + Math.max(f, T)] = Game.G.turnCount;
@@ -630,13 +632,13 @@ const Cmd = (() => {
       if (await ask(T, Game.fname(f) + '이(가) 화해를 청하며 ' + (it ? '보물 「' + ITEMS[it.id].n + '」' : '금 ' + g) + '을(를) 보냈습니다. 받아들이시겠습니까?', p)) {
         c.gold -= g; C(Game.facCities(T)[0].id).gold += g; if (it) { it.fac = T; }
         const full = worth >= AMENDS_FULL || left <= 12; if (full) rec.until = Game.G.turnCount - 1; else rec.until = Game.G.turnCount + Math.min(left - 6, Math.ceil(left / 2)) ;
-        Game.addHost(f, T, -15); Audio8.sfx('fanfare'); MapView.invalidate();
-        await UI.msg(full ? '지난 일은 잊겠소. 이제 원한은 접어 두겠소.\n(' + Game.fname(T) + '의 원한이 완전히 풀렸습니다. 적대 −15)' : '귀공의 성의는 알겠소. 하나 아직 마음이 다 풀린 것은 아니오.\n(' + Game.fname(T) + '의 원한이 ' + Game.grudgeText(T, f) + '으로 줄었습니다. 적대 −15)', { o: TR, img: 'alliance' });
+        Game.addHost(f, T, -15); Game.setAmends(T, f, full ? 0.06 : 0.04, 24); Audio8.sfx('fanfare'); MapView.invalidate();
+        await UI.msg(full ? '지난 일은 잊겠소. 이제 원한은 접어 두겠소.\n(' + Game.fname(T) + '의 원한이 완전히 풀렸습니다. 적대 −15, 2년간 동맹·혼인 동맹 수락률 +6%p)' : '귀공의 성의는 알겠소. 하나 아직 마음이 다 풀린 것은 아니오.\n(' + Game.fname(T) + '의 원한이 ' + Game.grudgeText(T, f) + '으로 줄었습니다. 적대 −15, 2년간 동맹·혼인 동맹 수락률 +4%p)', { o: TR, img: 'alliance' });
       } else { const lost = Math.floor(g / 2); c.gold -= lost; await UI.msg('이제 와서 무슨 낯으로 화해를 청하는가! 사자는 돌려보내라.' + (lost ? '\n(금 ' + lost + ' 손실)' : '') + trustNote(), { o: TR }); }
       return;
     }
     let p = 0, gift = 0;
-    if (v === 'ally') { gift = await UI.number('함께 보낼 선물 (금)', { min: 0, max: c.gold, value: Math.min(c.gold, 200), step: 10 }); if (gift === null) return; p = clamp((100 - Game.hostile(f, T)) / 100 * 0.6 + (S(env, 'c') - 50) / 150 + gift / 3000 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) - (TR.amb > 80 && myPow < thPow ? .2 : 0), 0.02, 0.95); }
+    if (v === 'ally') { gift = await UI.number('함께 보낼 선물 (금)', { min: 0, max: c.gold, value: Math.min(c.gold, 200), step: 10 }); if (gift === null) return; p = clamp((100 - Game.hostile(f, T)) / 100 * 0.6 + (S(env, 'c') - 50) / 150 + gift / 3000 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) + Game.amendsBonus(T, f) - (TR.amb > 80 && myPow < thPow ? .2 : 0), 0.02, 0.95); }
     if (v === 'joint') {
       const tg = [...new Set(Game.facCities(T).flatMap(x => CITIES[x.id].adj))].filter(j => C(j).f >= 0 && C(j).f !== f && C(j).f !== T);
       if (!tg.length) { await msg('동맹국 인근에 공격 목표가 없습니다.'); return; }

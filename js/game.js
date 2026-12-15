@@ -101,6 +101,11 @@ const Game = (() => {
   const grudgeLeft = (v, b) => { const r = grudge(v, b); return r ? Math.max(0, r.until - (G.turnCount || 0)) : 0; };
   const grudgeMul = (v, b) => { const r = grudge(v, b); return r ? 1 + 0.35 * Math.min(1.3, 0.5 + 0.5 * r.n) * (grudgeLeft(v, b) / 36) : 1; }; // 공격 우선순위(비율) 배수: 최대 ×1.35(2회 이상 ×1.45), 36개월에 걸쳐 1로
   const grudgePen = (v, b) => { const r = grudge(v, b); return r ? Math.min(.3, .15 * r.n) * (grudgeLeft(v, b) / 36) : 0; }; // 원한 있는 쪽에 동맹 등을 청할 때 수락률 감점
+  // 화해 효과(57차): 화해 사절이 성공하면 G.amends[원한 품은 세력][보낸 세력] = { until, b }. 그동안 그 세력의 동맹·혼인 동맹 수락률에 b(0.04~0.06)를 더한다. 옛 저장에는 없어도 된다
+  const amendsRec = (v, b) => { const r = G && G.amends && G.amends[v] && G.amends[v][b]; return r && r.until >= (G.turnCount || 0) ? r : null; };
+  const amendsBonus = (v, b) => { const r = amendsRec(v, b); return r ? r.b : 0; };
+  const amendsLeft = (v, b) => { const r = amendsRec(v, b); return r ? r.until - (G.turnCount || 0) : 0; };
+  const setAmends = (v, b, bonus, months) => { G.amends = G.amends || {}; (G.amends[v] = G.amends[v] || {})[b] = { until: (G.turnCount || 0) + months, b: bonus }; };
   const grudgeText = (v, b) => { const l = grudgeLeft(v, b); return l ? '원한 (' + Math.ceil(l / 12 * 10) / 10 + '년 남음)' : ''; };
   // 동맹 파기 이력 표시용(52차): 없으면 ''. 예) 「동맹 파기 2회 (최근 3년 전)」
   const trustText = f => { const r = breakRec(f); if (!r) return ''; const y = Math.floor(trustAge(f) / 12); return '동맹 파기 ' + r.n + '회 (' + (y < 1 ? '최근 1년 안' : '최근 ' + y + '년 전') + ')'; };
@@ -752,7 +757,7 @@ const Game = (() => {
     tacLv, heirOk, tacDesc, heirGrudge, corpCmdr, cmdrMul, corpsShift, corpsSupply, reportCities, reportGo, officerProfile, officerGrade, officerGrowth, recBattle, recDuel, officerRecord, snapGrowth, mentorTac, heirDefect, heirLost, corpDeputy, corpLeader, heirTrain, fameDip, TAC, TAC_NEED, tac, canTac, learnTac, tacP, FAME_TITLES, fameTitle, fameMul, addFame,
     setQuiet: v => { qflag = !!v; }, quiet: () => qflag || !!(G && G.skip && Object.values(G.skip).some(v => v >= G.turnCount - 1) && !Main.turnActive), get G() { return G; }, set G(v) { G = v; }, newGame, run, stopLoop, O, C, F, S, age, portrait, cityOwner, factionColor, fname, offsIn, serving, facCities, facOffs, citySol, facSol, maxSol, sk, hasSk, SKILL_D, setHist, SK_REQ, SK_KIND, SK_REQT, canLearn, learn, learnP,
     known, hide, near, viewF, TITLES, aff, affText, kin, kinOf, oathOf,
-    isAlly, setAlly, breakAlly, grudge, grudgeLeft, grudgeMul, grudgePen, grudgeText, trustText, breakRec, trustAge, trustPen, hostile, addHost, alive, killOfficer, succession, destroyFaction, fixGov, leave, moveToAdjOwn, offCols, offSeen, facSeen, approxN, checkEnd, rebel,
+    isAlly, setAlly, breakAlly, grudge, grudgeLeft, grudgeMul, grudgePen, grudgeText, amendsBonus, amendsLeft, setAmends, trustText, breakRec, trustAge, trustPen, hostile, addHost, alive, killOfficer, succession, destroyFaction, fixGov, leave, moveToAdjOwn, offCols, offSeen, facSeen, approxN, checkEnd, rebel,
     get lastHuman() { return lastHuman; }, set lastHuman(v) { lastHuman = v; }, _monthStart: () => monthStart()
   };
 })();

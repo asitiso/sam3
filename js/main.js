@@ -26,6 +26,13 @@ const Main = (() => {
   let turnRes = null, curCity = -1, busy = false, deferredPrompt = null, seasonSeen = -1;
   // 53차: 계절이 바뀌는 달(3·6·9·12월)의 첫 화면에 계절 안내 알림을 한 번 띄운다. 문구는 실제 전투 규칙(날씨 확률·불길)과 맞춘다
   const SEASON_NOTE = { 봄: '봄이 왔습니다 — 꽃샘 날씨와 안개가 끼는 날이 있어 원거리 공격이 약해질 수 있습니다.', 여름: '여름이 되었습니다 — 장마철입니다. 남방과 중원은 비가 잦아 이동이 느려지고 원거리 공격이 약해지지만 불길은 꺼집니다.', 가을: '가을이 되었습니다 — 맑은 날이 많고 마른 풀밭은 불이 잘 붙습니다. 화계를 쓰거나 당할 때 조심하십시오.', 겨울: '겨울이 되었습니다 — 북방은 눈이 잦아 이동이 둔해지고 원거리 공격이 약해집니다. 남방은 따뜻합니다.' };
+  // 57차: 첫 플레이 안내 — 새 게임의 처음 14턴 안에서만, 튜토리얼에 없는 요령을 한 번에 하나씩 알림(G.tips에 본 번호 기록, 설정에서 끌 수 있음)
+  const FIRST_TIPS = [[1, '첫 달 요령: [내정]으로 개간·상업을 올리고 [군사]→징병으로 병력을 모으십시오. 명령 하나마다 무장 한 명의 행동이 쓰입니다(정보 창의 「행동가능」).'], [2, '인재가 모자라면 [인사]→탐색으로 재야 인재를 찾아 등용하십시오. 새로 들어온 무장은 [포상]으로 충성을 다져 두면 좋습니다.'], [3, '[외교]→동맹으로 이웃과 손잡으면 후방이 든든합니다. 다만 동맹을 깨면 신의를 잃고 상대의 원한이 쌓입니다(풀려면 외교 → 화해 사절).'], [4, '출진 전에 [정보]→도시 일람으로 적 도시의 병력·방어를 살피십시오. 밀정은 [계략]에서 심을 수 있습니다.'], [5, '도시가 늘면 [위임]으로 내정·징병을 맡길 수 있습니다. 도시를 탭하면 정보 창 맨 아래에 이달 전투 날씨 확률이 보입니다.'], [7, '금은 1월, 쌀은 9월에 거두어집니다. 쌀이 모자라면 [상인]에서 사고팔 수 있습니다.'], [9, '[시스템]→저장으로 언제든 저장할 수 있습니다. 이 안내는 시스템→설정의 「첫 플레이 안내」에서 끌 수 있습니다.']];
+  function firstTip(G) {
+    if (!(turnRes && Main.settings && Main.settings.tips !== false) || G.turnCount > 14 || !G.humans.length) return null;
+    G.tips = G.tips || []; const k = FIRST_TIPS.findIndex(([t], i) => t <= G.turnCount && !G.tips.includes(i)); if (k < 0) return null;
+    G.tips.push(k); return FIRST_TIPS[k][1];
+  }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; const b = $('#installBtn'); if (b) b.classList.remove('hidden'); });
   function screens(name) { for (const s of ['title', 'main', 'battle']) $('#' + s).classList.toggle('hidden', s !== name); }
   async function goFullscreen() {
@@ -195,7 +202,7 @@ const Main = (() => {
     { const wx = $('#wx'); if (wx) { const h = (G.year * 13 + G.month * 7) % 10; const k = [12, 1, 2].includes(G.month) && h < 7 ? 'snow' : [6, 7].includes(G.month) && h < 5 ? 'rain' : G.month === 4 && h < 3 ? 'petal' : ''; wx.className = 'wx ' + k; } }
     if (cid < 0 || cid === undefined) { $('#tWho').textContent = ''; $('#cityInfo').innerHTML = ''; return; }
     const c = G.cities[cid];
-    if ([3, 6, 9, 12].includes(G.month) && turnRes && Main.settings && Main.settings.news !== false && seasonSeen !== G.year * 100 + G.month) { seasonSeen = G.year * 100 + G.month; UI.toast(SEASON_NOTE[SEASON(G.month)], 5200); }
+    if ([3, 6, 9, 12].includes(G.month) && turnRes && Main.settings && Main.settings.news !== false && seasonSeen !== G.year * 100 + G.month) { seasonSeen = G.year * 100 + G.month; UI.toast(SEASON_NOTE[SEASON(G.month)], 5200); } else { const tip = firstTip(G); if (tip) UI.toast(tip, 7000); }
     monthSkipBtn();
     $('#tWho').textContent = c.f >= 0 ? Game.fname(c.f) + (turnRes ? ' — 명령을 내려 주십시오' : ' 행동 중...') : '';
     const gov = c.gov >= 0 ? Game.O(c.gov) : null;
@@ -226,9 +233,10 @@ const Main = (() => {
   }
   async function settingsMenu() {
     while (true) {
-      const v = await UI.menu('설정', [{ label: '음악 음량', value: 'bgm', sub: settings.bgm + '%' }, { label: '효과음 음량', value: 'sfx', sub: settings.sfx + '%' }, { label: '메시지 속도', value: 'msg', sub: ['즉시', '빠름', '보통', '느림'][settings.msg] }, { label: '전투 속도', value: 'bs', sub: ['느림', '보통', '빠름', '최고속'][settings.bspeed ?? 2] }, { label: '외교 제안 응답', value: 'dipl', sub: ({ ask: '그때마다 묻기', refuse: '항상 거절', fav: '유리하면 수락' })[settings.dipl || 'ask'] }, { label: '방어전 처리', value: 'defb', sub: ({ ask: '그때마다 직접', auto: '자동 결판', deploy: '자동 배치 후 관전' })[settings.defb || 'ask'] }, { label: '군사 월례 조언', value: 'advice', sub: settings.advice === false ? '끔' : '켬' }, { label: '전투 결과표', value: 'btable', sub: settings.btable === false ? '생략' : '표시' }, { label: '전장 계절 표현', value: 'bseason', sub: settings.bseason === false ? '끔 (항상 여름)' : '켬' }, { label: '저사양 모드', value: 'lowfx', sub: settings.lowfx ? '켬 (애니메이션·해상도↓)' : '끔' }, { label: '계절별 지도 음악', value: 'season', sub: settings.season === false ? '끔' : '켬' }, { label: '도시 날씨 아이콘', value: 'wxicon', sub: settings.wxicon === false ? '끔' : '켬 (이달 대표 날씨)' }, { label: '지도 날씨 연출', value: 'mwx', sub: settings.mwx === false ? '끔' : settings.lowfx ? '켬 (저사양 모드에서는 쉼)' : '켬 (꽃잎·장마·낙엽·눈)' }, { label: '타국 점령 알림', value: 'news', sub: settings.news === false ? '끔' : '켬' }, { label: '타국 전투 관전', value: 'watch', sub: ({ off: '안 함', near: '인접 지역만', all: '모두' })[settings.watch || 'off'] }], { cols: 2, cancelLabel: '닫기' });
+      const v = await UI.menu('설정', [{ label: '음악 음량', value: 'bgm', sub: settings.bgm + '%' }, { label: '효과음 음량', value: 'sfx', sub: settings.sfx + '%' }, { label: '메시지 속도', value: 'msg', sub: ['즉시', '빠름', '보통', '느림'][settings.msg] }, { label: '전투 속도', value: 'bs', sub: ['느림', '보통', '빠름', '최고속'][settings.bspeed ?? 2] }, { label: '외교 제안 응답', value: 'dipl', sub: ({ ask: '그때마다 묻기', refuse: '항상 거절', fav: '유리하면 수락' })[settings.dipl || 'ask'] }, { label: '방어전 처리', value: 'defb', sub: ({ ask: '그때마다 직접', auto: '자동 결판', deploy: '자동 배치 후 관전' })[settings.defb || 'ask'] }, { label: '군사 월례 조언', value: 'advice', sub: settings.advice === false ? '끔' : '켬' }, { label: '전투 결과표', value: 'btable', sub: settings.btable === false ? '생략' : '표시' }, { label: '전장 계절 표현', value: 'bseason', sub: settings.bseason === false ? '끔 (항상 여름)' : '켬' }, { label: '저사양 모드', value: 'lowfx', sub: settings.lowfx ? '켬 (애니메이션·해상도↓)' : '끔' }, { label: '계절별 지도 음악', value: 'season', sub: settings.season === false ? '끔' : '켬' }, { label: '첫 플레이 안내', value: 'tips', sub: settings.tips === false ? '끔' : '켬 (처음 14턴의 요령)' }, { label: '도시 날씨 아이콘', value: 'wxicon', sub: settings.wxicon === false ? '끔' : '켬 (이달 대표 날씨)' }, { label: '지도 날씨 연출', value: 'mwx', sub: settings.mwx === false ? '끔' : settings.lowfx ? '켬 (저사양 모드에서는 쉼)' : '켬 (꽃잎·장마·낙엽·눈)' }, { label: '타국 점령 알림', value: 'news', sub: settings.news === false ? '끔' : '켬' }, { label: '타국 전투 관전', value: 'watch', sub: ({ off: '안 함', near: '인접 지역만', all: '모두' })[settings.watch || 'off'] }], { cols: 2, cancelLabel: '닫기' });
       if (v === 'watch') { const n = await UI.menu('타국 전투 관전 (컴퓨터끼리의 전투를 헥스 화면으로 보기)', [{ label: '안 함', value: 'off' }, { label: '인접 지역만', value: 'near' }, { label: '모두', value: 'all' }], { cols: 3 }); if (n) settings.watch = n; }
       if (v === 'season') settings.season = settings.season === false;
+      if (v === 'tips') settings.tips = settings.tips === false;
       if (v === 'wxicon') { settings.wxicon = settings.wxicon === false; MapView.redraw(); }
       if (v === 'mwx') { settings.mwx = settings.mwx === false; MapView.invalidate(); }
       if (v === 'news') settings.news = settings.news === false;
