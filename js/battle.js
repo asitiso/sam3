@@ -464,6 +464,7 @@ const Battle = (() => {
       rows.push(el('div', { class: 'est' }, el('div', {}, '▶ ' + sl.o.n + ' 공격 시' + (sl.acted ? ' (행동완료)' : '') + (q.amb ? ' · 복병 ×1.3' : '')),
         el('div', { class: 'foe' }, '적 −' + rg(q.lo, q.hi) + ' (남는 병력 ' + rg(u.sol - q.hi, u.sol - q.lo) + ')' + (q.hi >= u.sol ? ' · 전멸 가능' : '')),
         el('div', {}, q.ranged ? '원거리 공격 — 반격 없음' : q.hi >= u.sol && q.lo >= u.sol ? '반격 없음 (적 전멸)' : '반격 −' + rg(q.clo, q.chi) + ' (아군 남는 병력 ' + rg(sl.sol - q.chi, sl.sol - q.clo) + ')'),
+        (() => { const sk = estSkill(sl, u); return el('div', {}, el('div', { class: sk.fire.ok ? '' : 'dim' }, '화계 ' + pct(sk.fire.p) + (sk.fire.ok ? '' : ' (이 칸에는 쓸 수 없음)')), el('div', { class: sk.trickOk ? '' : 'dim' }, '계략 ' + sk.trick.map(x => x.n + ' ' + pct(x.p).replace('성공 ', '')).join(' · ') + (sk.trickOk ? '' : ' (쓸 수 없음 — 사거리 밖·이미 혼란)'))); })(),
         q.d > q.reach ? el('div', { class: 'dim' }, '사거리 밖(거리 ' + q.d + ') — 인접해 싸운다고 가정 (지형은 현재 위치 기준)') : null));
     }
     const card = el('div', { class: 'peek bpk' }, ...rows); document.body.append(card); const r = card.getBoundingClientRect();
@@ -752,6 +753,12 @@ const Battle = (() => {
       else if (k === 'tac') { if (e && e.side !== u.side && (B.tkey !== '혼란' || !e.conf) && (B.tkey !== '낙석' || ['M', 'F'].includes(B.map[u.y][u.x]))) res.push([x, y]); }
     }
     return res;
+  }
+  // 62차: 선택 부대 u가 적 e에게 쓸 화계·계략의 성공률 — doAction이 쓰는 fireP·trickP를 그대로 부른다 (조건도 doAction의 계략 메뉴와 같다)
+  function estSkill(u, e) {
+    const hit = k => targetsFor(u, k).some(([a, b]) => a === e.x && b === e.y), allies = nb(e.x, e.y).map(([a, b]) => unitAt(a, b)).filter(z => z && z.side === e.side), onM = B.map[u.y][u.x] === 'M' && B.map[e.y][e.x] !== 'M' && dist(u.x, u.y, e.x, e.y) === 1;
+    const T = [['conf', '혼란'], ['false', '위보']]; if (allies.length) T.push(['ff', '동사토']); if (rockOk(u, onM)) T.push(['rock', '낙석']); if (ab(u, '신산')) T.push(['split', '반간']); if (persuadeOk(u, e)) T.push(['persuade', '권고']);
+    return { fire: { p: fireP(u, e, e.x, e.y), ok: hit('fire') }, trick: T.map(([k, n]) => ({ k, n, p: trickP(u, e, k) })), trickOk: hit('trick') };
   }
   function tacTargets(u, key) { B.tkey = key; return targetsFor(u, 'tac'); }
   function _noop() {
@@ -1181,5 +1188,5 @@ const Battle = (() => {
     if (!B) return;
     B.sel = null; dirty = true;
   }
-  return { run, _est: estAtk, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
+  return { run, _est: estAtk, _skill: estSkill, _fireP: fireP, _trickP: trickP, _pct: pct, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
 })();

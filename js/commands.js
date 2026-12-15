@@ -39,11 +39,11 @@ const Cmd = (() => {
     if (v === 'train') return train(cid); if (v === 'dist') return dist(cid); if (v === 'trans') return trans(cid); if (v === 'drill') return drill(cid); if (v === 'supply') return supply(cid);
   }
   // 61차: 출진 직전 아군 대 적 전력 비교 (정보가 없는 적은 대략값)
-  function cmpText(offs, t, f) {
+  function cmpText(offs, t, f, jd) {
     const T = C(t), en = Game.serving(t).filter(o => o.f === T.f), kn = Game.known(f, t), sol = offs.reduce((a, o) => a + o.sol, 0), es = Game.citySol(t);
     const av = (L, k) => L.length ? Math.round(L.reduce((a, o) => a + S(o, k), 0) / L.length) : 0, mx = (L, k) => L.reduce((a, o) => Math.max(a, S(o, k)), 0), tn = v => Math.floor(v / 10) * 10 + '대';
     const ln = (k, nm) => nm + ' 평균 ' + av(offs, k) + ' (최고 ' + mx(offs, k) + ')  vs  ' + (kn ? '평균 ' + av(en, k) + ' (최고 ' + mx(en, k) + ')' : '약 ' + tn(av(en, k)) + ' (최고 ' + tn(mx(en, k)) + ' 안팎)');
-    return CITIES[t].n + ' 공략 — 아군 ' + offs.length + '명  vs  적 ' + (kn ? en.length + '명' : '약 ' + (Math.max(1, Math.round(en.length / 3) * 3)) + '명') + '\n병력  ' + fmt(sol) + '  vs  ' + (kn ? fmt(es) : Game.approxN(Math.max(5000, Math.round(es / 5000) * 5000))) + (es > 0 ? '  (아군/적 ×' + (sol / Math.max(1, es)).toFixed(1) + ')' : '') + '\n' + ln('w', '무력') + '\n' + ln('i', '지력') + (kn ? '\n도시 방어 ' + T.def : '\n(적정을 몰라 대략값입니다)') + '\n\n이대로 출진하시겠습니까?';
+    return CITIES[t].n + ' 공략 — 아군 ' + offs.length + '명  vs  적 ' + (kn ? en.length + '명' : '약 ' + (Math.max(1, Math.round(en.length / 3) * 3)) + '명') + '\n병력  ' + fmt(sol) + '  vs  ' + (kn ? fmt(es) : Game.approxN(Math.max(5000, Math.round(es / 5000) * 5000))) + (es > 0 ? '  (아군/적 ×' + (sol / Math.max(1, es)).toFixed(1) + ')' : '') + '\n' + ln('w', '무력') + '\n' + ln('i', '지력') + (kn ? '\n도시 방어 ' + T.def : '\n(적정을 몰라 대략값입니다)') + (jd ? '\n\n군사 ' + jd.sv.n + '의 승산 평가 [' + jd.grade + ']\n' + (jd.known ? '' : '적정이 불분명하나, ') + jd.line : '') + '\n\n이대로 출진하시겠습니까?';
   }
   async function war(cid, pre) { // pre = 목표 도시(미리보기 카드의 「출진 대상으로」): 목표 선택 표를 건너뛴다
     const c = C(cid), f = c.f;
@@ -55,12 +55,14 @@ const Cmd = (() => {
     if (offs.length >= Game.serving(cid).length && Game.serving(cid).length > 0) { if (!await UI.confirm('모든 무장이 출진하면 ' + CITIES[cid].n + '이(가) 비게 됩니다. 패배하면 도시를 잃습니다. 계속합니까?')) return; }
     const sol = offs.reduce((a, o) => a + o.sol, 0);
     const need = Math.ceil(sol / 50 * 1.0 * 30 / 30);
+    let jd = null; // 62차: 군사의 승산 평가(등급·문장)를 출진 전 전력 비교에서도 다시 보여 준다 (같은 판단 결과를 재사용)
     { // 군사의 승산 판단 (군사의 지력이 낮을수록 오차가 크다)
       const sv = c.strat >= 0 ? O(c.strat) : null, T = C(t);
       if (sv) {
         const known = Game.known(f, t), dp = War.power(Game.serving(t).filter(o => o.f === T.f), 1.15 + T.def / 1500) + 500;
         const err = (100 - S(sv, 'i')) / 200, ratio = (War.power(offs) / dp) * (1 + (Math.random() * 2 - 1) * err) * (known ? 1 : 0.9);
         const line = ratio > 1.8 ? '압도적으로 우세합니다. 어렵지 않게 이길 것입니다.' : ratio > 1.15 ? '승산이 있습니다. 다만 방심은 금물입니다.' : ratio > 0.8 ? '접전이 되겠습니다. 병력을 더 모으는 편이 안전합니다.' : '적의 방비가 만만치 않습니다. 지금 출진하면 패할 공산이 큽니다.';
+        jd = { sv, grade: ratio > 1.8 ? 'S 압도' : ratio > 1.15 ? 'A 유리' : ratio > 0.8 ? 'B 접전' : 'C 불리', line, known };
         await UI.msg(CITIES[t].n + ' 공략이라... ' + (known ? '' : '적정이 불분명하나, ') + line, { o: sv, auto: 2600 });
       }
     }
@@ -77,7 +79,7 @@ const Cmd = (() => {
       wp = {}; let cap = offs.length - 1;
       for (const k of KS) { const mx = Math.min(E[k], cap); if (mx < 1) continue; const n = await UI.number(War.WPN[k].n + ' 편성 (보유 ' + E[k] + '기)', { min: 0, max: mx, value: Math.min(mx, 1), step: 1, text: War.WPN[k].d + '\n무장 1명당 1기를 맡습니다. 전투에서 격파당하면 사라집니다.' }); if (n === null) return; wp[k] = n; cap -= n; }
     }
-    if (pre != null && !await UI.confirm(cmpText(order, t, f), { title: '출진 전 전력 비교' })) return;
+    if (pre != null && !await UI.confirm(cmpText(order, t, f, jd), { title: '출진 전 전력 비교' })) return;
     c.rice -= rice; c.gold -= gold; order.forEach(done);
     Audio8.sfx('march'); await UI.msg(lead.n + ' 등 ' + offs.length + '명이 ' + CITIES[t].n + '을(를) 향해 출진합니다!', { img: 'march', auto: 1400 }); await MapView.fly(cid, t, 'army', Game.factionColor(f));
     await War.attack(f, cid, t, order, rice, gold, wp);
