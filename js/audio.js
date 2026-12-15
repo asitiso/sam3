@@ -167,6 +167,16 @@ const Audio8 = (() => {
       { w: 'triangle', v: .3, n: 'D3 - A3 - D4 - A3 - B2 - F#3 - B3 - F#3 - G2 - D3 - G3 - D3 - A2 - E3 - A3 - E3 - D3 - A3 - D4 - A3 - B2 - F#3 - B3 - F#3 - G2 - D3 - A2 - E3 - D3 - A3 - D4 - - - - -' },
       { w: 'square', v: .05, n: 'F#4 - - - F#4 - - - D4 - - - D4 - - - B3 - - - B3 - - - C#4 - - - C#4 - - - F#4 - - - F#4 - - - D4 - - - D4 - - - B3 - - - C#4 - - - D4 - - - - - - - - -' },
       { d: 1, v: .14, n: 'g . . . . . . . k . . . s . . . k . . . . . . . k . . . s . . . g . . . . . . . k . . . s . . . k . . . . . . . k . . . g . . . . .' }] },
+    mourn: { bpm: 56, loop: false, resume: true, ch: [
+      { w: 'triangle', v: .2, n: 'A4 - - - C5 - - - B4 - - - G4 - - - A4 - - - E4 - - - - - - - . . . .' },
+      { w: 'triangle', v: .3, n: 'A2 - - - - - - - F2 - - - - - - - E2 - - - - - - - A1 - - - . . . .' },
+      { w: 'square', v: .035, n: 'E4 . . . . . . . D4 . . . . . . . C4 . . . . . . . B3 . . . . . . .' },
+      { d: 1, v: .2, n: 'g . . . . . . . . . . . . . . . . . . . . . . . g . . . . . . .' }] },
+    enthrone: { bpm: 96, loop: false, resume: true, ch: [
+      { w: 'square', v: .13, n: 'D5 - F#5 - A5 - - - A5 - G5 - F#5 - E5 - D5 - - - F#5 - A5 - D6 - - - - - - -' },
+      { w: 'triangle', v: .3, n: 'D3 - A3 - D3 - A3 - G2 - D3 - G2 - D3 - A2 - E3 - A2 - E3 - D3 - A3 - D4 - - -' },
+      { w: 'square', v: .05, n: 'F#4 - - - F#4 - - - D4 - - - D4 - - - E4 - - - E4 - - - F#4 - - - A4 - - -' },
+      { d: 1, v: .2, n: 'k . . . k . . . k . . . k . k . k . . . k . . . k . k k g . . .' }] },
     gameover: { bpm: 60, loop: false, ch: [
       { w: 'triangle', v: .22, n: 'E5 - - - D5 - - - C5 - - - B4 - - - A4 - - - - - - - E4 - - - - - - - - - - - . . . .' },
       { w: 'triangle', v: .3, n: 'A2 - - - - - - - F2 - - - - - - - D2 - - - - - - - E2 - - - - - - - A1 - - - . . . .' },
@@ -180,6 +190,7 @@ const Audio8 = (() => {
     init(); if (!ctx) return;
     if (curName === name || curName === name + '_b') return;
     if (TR[name + '_b'] && Math.random() < .5) name = name + '_b';
+    const back = TR[name] && TR[name].resume && curName && curName !== name ? curName : null; // 58차: 짧은 연출곡은 끝나면 이전 곡으로 돌아간다
     stop(); curName = name; const tr = TR[name]; if (!tr) return;
     const step = 60 / tr.bpm / 2; const chs = tr.ch.map(c => ({ ...c, toks: c.n.split(/\s+/) }));
     const len = Math.max(...chs.map(c => c.toks.length));
@@ -195,7 +206,7 @@ const Audio8 = (() => {
           else { let L = 1; while (c.toks[(pos + L) % c.toks.length] === '-' && L < 16) L++; tone(c.w, freq(t), next, step * L * 0.95, c.v, bgmGain); }
         }
         pos++; next += step;
-        if (pos >= len) { if (tr.loop === false) { curName = null; cur = null; return; } pos = 0; }
+        if (pos >= len) { if (tr.loop === false) { curName = null; cur = null; if (back) setTimeout(() => { if (!curName) play(back); }, 400); return; } pos = 0; }
       }
       timer = setTimeout(sched, 60);
     }

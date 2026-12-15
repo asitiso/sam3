@@ -500,7 +500,7 @@ const Game = (() => {
     const wasRuler = o.role === 'r' && o.st === 'serve';
     const f = o.f, cid = o.city;
     const great = why === '병사' && (Math.max(o.i, o.w) >= 92 || o.role === 'r');
-    if (notify) { Audio8.play('event'); await UI.msg((great ? '밤하늘에 큰 별이 떨어졌다...\n' : '') + o.n + josa(o.n, '이/가').slice(o.n.length) + ' ' + (why === '처형' ? '처형되었습니다.' : why === '전사' ? '전사했습니다.' : '세상을 떠났습니다. (향년 ' + age(o) + '세)'), { img: great ? 'starfall' : why === '병사' && chance(.5) ? 'death_b' : 'death', o }); }
+    if (notify) { if (wasRuler || great) { Audio8.play('mourn'); UI.flash('mourn'); } else Audio8.play('event'); await UI.msg((great ? '밤하늘에 큰 별이 떨어졌다...\n' : '') + o.n + josa(o.n, '이/가').slice(o.n.length) + ' ' + (why === '처형' ? '처형되었습니다.' : why === '전사' ? '전사했습니다.' : '세상을 떠났습니다. (향년 ' + age(o) + '세)'), { img: great ? 'starfall' : why === '병사' && chance(.5) ? 'death_b' : 'death', o }); }
     if (o.item >= 0) { G.items[o.item].owner = -1; G.items[o.item].city = cid; o.item = -1; }
     const sol = o.sol; o.st = 'dead'; o.sol = 0;
     if ((why === '전사' || why === '처형') && by >= 0 && by !== f) await oathRevenge(o, by); // 의형제의 복수
@@ -711,7 +711,7 @@ const Game = (() => {
     for (const o of facOffs(f)) if (o.id !== heir.id) o.loy = clamp(o.loy - rnd(0, 10) + (sameClan(o, oldRuler) ? 5 : 0), 0, 100);
     fixGov(heir.city); const c = C(heir.city); if (c.f === f) c.gov = heir.id;
     MapView.invalidate();
-    if (G.humans.length) await UI.msg(heir.n + josa(heir.n, '이/가').slice(heir.n.length) + ' ' + '새 군주로 즉위했습니다.', { o: heir, auto: 3000 });
+    if (G.humans.length) { Audio8.play('enthrone'); UI.flash('crown'); } if (G.humans.length) await UI.msg(heir.n + josa(heir.n, '이/가').slice(heir.n.length) + ' ' + '새 군주로 즉위했습니다.', { o: heir, auto: 3000 });
   }
   // ===== 상성(相性)과 혈족 =====
   const AIS_GRP = [[75, '유비 관우 장비 조운 제갈량 마초 황충 위연 강유 방통 법정 유선 관평 관흥 장포 마대 왕평 미축 손건 간옹 서서 엄안 마속 장완 비의 동윤 황권 이엄'], [25, '조조 조비 조예 조인 조홍 하후돈 하후연 순욱 순유 곽가 정욱 가후 장료 허저 전위 서황 장합 우금 악진 이전 조진 조휴 만총 진군 유엽'], [8, '사마의 사마사 사마소 사마염 등애 종회 가충 사마부 두예'], [125, '손견 손책 손권 주유 노숙 여몽 육손 감녕 태사자 황개 정보 한당 장소 주태 능통 서성 정봉 제갈근 장흠 육항 손상향 고옹'], [100, '원소 원담 원상 원희 안량 문추 전풍 저수 심배 봉기 고람 곽도 순심'], [50, '동탁 여포 이각 곽사 화웅 이유 진궁 고순 장수 번조 우보'], [110, '원술 기령 장훈 양홍 염상 교유'], [88, '유표 유기 유종 채모 괴월 괴량 황조 문빙'], [60, '유언 유장 장임 황권 엄안 오의 오반 냉포 등현'], [35, '마등 마철 마휴 한수 방덕 성의'], [145, '맹획 축융 맹우 올돌골 타사대왕 목록대왕 대래동주 아회남 동도나 금환삼결 망아장 맹절 화만'], [140, '공손찬 공손속 공손월 전예 엄강 관정'], [95, '장로 장위 양송 양앙 염포']];
@@ -875,7 +875,7 @@ const History = (() => {
       const ef = Game.C(G.emperor).f;
       if (ef >= 0 && !Game.F(ef).human) {
         G.flags.hanEnd = 1; const ru = O(Game.F(ef).ruler); G.emperorTitle[ef] = 8; G.emperor = -1;
-        if (H) { Audio8.play('event'); await UI.msg('천자가 ' + ru.n + '에게 선양하니, 4백 년 한 왕조가 막을 내렸습니다.\n' + ru.n + josa(ru.n, '이/가').slice(ru.n.length) + ' 황제로 즉위했습니다.', { img: 'coronation', o: ru }); }
+        if (H) { Audio8.play('enthrone'); UI.flash('crown'); await UI.msg('천자가 ' + ru.n + '에게 선양하니, 4백 년 한 왕조가 막을 내렸습니다.\n' + ru.n + josa(ru.n, '이/가').slice(ru.n.length) + ' 황제로 즉위했습니다.', { img: 'coronation', o: ru }); }
       }
     }
     // 컴퓨터 군주의 칭제: 한 멸망 후 유비(221~)·손권(229~), 또는 15개 도시 이상

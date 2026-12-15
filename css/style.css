@@ -311,3 +311,9 @@ img.tbanner{border-color:#8294e0;box-shadow:0 .15em .4em #0008}
 .endbanner.lost small{color:#dde0f4}
 .endbanner small + small{margin-top:.15em;font-size:.76em;color:#ffe08a}
 .endbanner.lost small + small{color:#c0c8ee}
+
+/* 58차: 장수 사망·즉위 화면 연출 */
+.fxflash{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0}
+.fxflash.mourn{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 30%,rgba(10,10,24,.82) 100%);animation:fxm 3.2s ease-in-out forwards}
+.fxflash.crown{background:radial-gradient(ellipse at center,rgba(255,226,120,.42) 0%,rgba(255,190,60,.16) 45%,rgba(255,190,60,0) 75%);animation:fxm 2.6s ease-out forwards}
+@keyframes fxm{0%{opacity:0}25%{opacity:1}70%{opacity:.8}100%{opacity:0}}
