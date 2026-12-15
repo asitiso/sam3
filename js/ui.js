@@ -50,6 +50,12 @@ const UI = (() => {
     const card = el('div', { class: 'advcard' }, el('div', { class: 'sframe' }, portraitImg(o)), el('div', { class: 'col grow' }, el('div', { class: 'nm' }, title || ('군사 ' + o.n + (o.rk ? ' · ' + Game.RANK[o.rk] : '') + '의 조언')), el('div', { class: 'tx' }, fixJosa(text))), more ? btn(moreLabel || '건의 전체', () => { card.remove(); more(); }) : null, btn('✕', () => card.remove()));
     document.body.append(card); setTimeout(() => card.remove(), 8000);
   }
+  // 59차: 상황별 조언 카드 — 화면을 막지 않고, 바로 해당 명령으로 가는 큰 버튼(터치 영역 2.8em 이상)을 붙인다
+  function tipCard(text, acts, ms) {
+    document.querySelectorAll('.tipcard').forEach(x => x.remove());
+    const card = el('div', { class: 'tipcard' }, el('div', { class: 'tx' }, fixJosa(text)), el('div', { class: 'acts' }, ...(acts || []).map(a => btn(a.label, () => { card.remove(); a.fn(); }, 'gold')), btn('닫기', () => card.remove())));
+    document.body.append(card); setTimeout(() => card.remove(), ms || 12000); return card;
+  }
   function portraitImg(o) { return el('img', { class: 'px', src: Game.portrait(o), alt: o.n }); }
   // 메시지 (탭하면 진행)
   function msg(text, opts = {}) {
@@ -241,5 +247,5 @@ const UI = (() => {
   function flash(kind) { try { if (typeof Main !== 'undefined' && Main.settings && Main.settings.lowfx) return; const d = el('div', { class: 'fxflash ' + kind }); document.body.append(d); setTimeout(() => d.remove(), 3400); } catch (e) { } }
   function toast(t, ms) { const d = el('div', { class: 'toast' }, fixJosa(t).replace(/⚠️?/g, '※')); if (ms) { d.style.animationDuration = ms / 1000 + 's'; } if (t.includes('\n')) d.style.setProperty('white-space', 'pre-line', 'important'); const n = document.querySelectorAll('.toast').length; if (n) d.style.top = 'calc(18% + ' + Math.min(n, 3) * 4.2 + 'em)'; /* 53차: 알림이 겹치면 아래로 비켜 쌓는다 */ document.body.append(d); setTimeout(() => d.remove(), ms || (t.length > 40 ? 4200 : 2300)); }
   function custom(content, opts = {}) { return open(content, opts); }
-  return { flash, dlog, dismissTop, longPress, ghost, open, closeAll, msg, confirm, menu, table, number, toast, custom, btn, portraitImg, rankIcon, advice, castleIcon, itemIcon, bannerImg, set msgSpeed(v) { msgSpeed = v; }, get stack() { return stack; } };
+  return { tipCard, flash, dlog, dismissTop, longPress, ghost, open, closeAll, msg, confirm, menu, table, number, toast, custom, btn, portraitImg, rankIcon, advice, castleIcon, itemIcon, bannerImg, set msgSpeed(v) { msgSpeed = v; }, get stack() { return stack; } };
 })();

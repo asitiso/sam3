@@ -317,3 +317,11 @@ img.tbanner{border-color:#8294e0;box-shadow:0 .15em .4em #0008}
 .fxflash.mourn{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 30%,rgba(10,10,24,.82) 100%);animation:fxm 3.2s ease-in-out forwards}
 .fxflash.crown{background:radial-gradient(ellipse at center,rgba(255,226,120,.42) 0%,rgba(255,190,60,.16) 45%,rgba(255,190,60,0) 75%);animation:fxm 2.6s ease-out forwards}
 @keyframes fxm{0%{opacity:0}25%{opacity:1}70%{opacity:.8}100%{opacity:0}}
+
+/* 59차: 조언 카드(바로가기 버튼)·월 결산·길게 눌러 미리보기 */
+.tipcard{position:fixed;left:.5em;bottom:.5em;max-width:min(64vw,27em);background:#000e;border:.14em solid var(--gold);padding:.45em .6em;z-index:72;display:flex;flex-direction:column;gap:.4em}
+.tipcard .tx{font-size:.88em;line-height:1.35;word-break:keep-all}
+.tipcard .acts{display:flex;gap:.45em;flex-wrap:wrap}
+.tipcard .acts .btn,.tipcard .acts button{min-height:max(2.8em,44px);min-width:max(5.4em,64px);padding:.35em .9em}
+.peek{position:fixed;z-index:75;pointer-events:none;background:#000e;border:.14em solid var(--gold);padding:.45em .6em;max-width:min(60vw,22em);font-size:.86em;line-height:1.4;box-shadow:0 0 .8em #000}
+.peek b{color:var(--gold)} .peek .pk{display:grid;grid-template-columns:auto auto auto auto;gap:0 .8em} .peek .dim{color:#9ab}
