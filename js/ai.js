@@ -188,7 +188,7 @@ const AI = (() => {
       // 후반 결착: 세력이 4개 이하로 줄면 가장 작은 세력이 집중 표적이 된다(삼파전 교착을 끊고 하나씩 정리)
       let vBonus = 0;
       if (lateAge > 0) { const al = Game.G.factions.filter(x => x.alive); if (al.length <= 4 && !Game.F(T.f).human) { const small = Math.min(...al.map(x => Game.facCities(x.id).length)); if (Game.facCities(T.f).length === small) { ratio *= 1 + 0.3 * lateAge; vBonus = 0.6 * lateAge; } } }
-      if (ratio > Math.max(0.95 - 0.25 * lateAge - (Game.G.turnCount > 300 && !Game.F(T.f).human ? 0.15 : 0), (D < 1 ? 1.9 - D * 0.4 : 1.5) - stall - 0.45 * lateAge) + early + (Game.F(T.f).human ? 0 : (Game.G.dbgSlow ?? 0.95) * Math.max(0, 1 - (Game.G.turnCount || 0) / 216)) + (hum ? (D < 1 ? 0.6 : 0.3) : 0) && value + vBonus > bs) { bs = value + vBonus; best = t; }
+      if (ratio > Math.max(0.95 - 0.25 * lateAge - (Game.G.turnCount > 300 && !Game.F(T.f).human ? 0.15 : 0), (D < 1 ? 1.9 - D * 0.4 : 1.5) - stall - 0.45 * lateAge) + early + (Game.F(T.f).human ? 0 : (Game.G.dbgSlow ?? 1.0) * Math.max(0, 1 - (Game.G.turnCount || 0) / 216)) + (hum ? (D < 1 ? 0.6 : 0.3) : 0) && value + vBonus > bs) { bs = value + vBonus; best = t; }
     }
     if (best === null) return;
     const sol = go.reduce((s, o) => s + o.sol, 0);
