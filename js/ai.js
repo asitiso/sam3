@@ -165,6 +165,7 @@ const AI = (() => {
       // 25년이 지나 세력이 3개 이하로 줄었는데도 결판이 나지 않으면, 시간이 갈수록 공세가 거세진다(최대 +60%)
       if (!Game.F(T.f).human && Game.G.turnCount > 300 && Game.G.factions.filter(x => x.alive).length <= 3) ratio *= 1 + Math.min(0.6, (Game.G.turnCount - 300) / 150);
       if (joint && joint.target === t) ratio *= 1.6;
+      { const gm = Game.grudgeMul(f, T.f); if (gm > 1) ratio *= gm; } // 54차: 동맹을 깬 세력에 대한 보복 — 원한이 남은 동안 공격 우선순위 상승
       if (EG.dom && !Game.F(T.f).human) ratio *= 2.1; // (플레이어에게는 적용하지 않음) // 압도적 대국은 마무리를 서두른다
       if (EG.duoAge > 48 && !Game.F(T.f).human) ratio *= 1 + Math.min(2, (EG.duoAge - 48) / 90); // 3세력 이하의 대치가 10년을 넘기면 점점 공세가 거세져 25년 안에 결판이 난다
       if (Game.F(T.f).human) ratio *= D < 1 ? 0.5 + D * 0.4 : (0.9 + D * 0.05);
@@ -206,17 +207,20 @@ const AI = (() => {
     const neigh = [...new Set(Game.facCities(f).flatMap(c => CITIES[c.id].adj).map(j => C(j).f))].filter(x => x >= 0 && x !== f && !Game.isAlly(f, x));
     if (!neigh.length) return;
     const t = pick(neigh);
+    if (Game.grudge(f, t)) return; // 54차: 동맹을 깬 상대에게는 다시 동맹·혼담을 청하지 않는다
     const myP = Game.facSol(f), tp = Game.facSol(t);
     // 컴퓨터끼리의 동맹 제한: 대국(30%↑)과는 맺지 않고, 동맹 수에 상한(세력 4개 이하면 1개, 그 외 2개). 모두가 서로 동맹해 전쟁이 멈추는 교착을 막는다
     if (!Game.F(t).human && !Game.F(f).human) { const nc = Game.G.cities.length, sh = x => Game.facCities(x).length / nc, nAl = x => Game.G.factions.filter(y => y.alive && Game.isAlly(x, y.id)).length, cap = Game.G.factions.filter(y => y.alive).length <= 4 ? 1 : 2; if (Game.G.turnCount > 240 && chance(Math.min(0.9, (Game.G.turnCount - 240) / 120))) return; /* 20년 이후 컴퓨터끼리 새 동맹은 점점 드물게 */ if (sh(f) >= 0.3 || sh(t) >= 0.3 || nAl(f) >= cap || nAl(t) >= cap) return; }
     // 같은 세력이 인간 플레이어에게 사신을 너무 자주 보내지 않도록 (6개월 쿨다운)
     if (Game.F(t).human) { const G = Game.G; G.dipAsk = G.dipAsk || {}; const ak = f + '>' + t; if (G.dipAsk[ak] !== undefined && G.turnCount - G.dipAsk[ak] < 6) return; G.dipAsk[ak] = G.turnCount; }
+    // 53차: 동맹을 깬 이력이 있는 플레이어에게는 컴퓨터가 동맹·혼담을 덜 청한다(수락률 감점과 같은 이력)
+    if (Game.F(t).human && Game.trustPen(t) > 0 && chance(Math.min(0.6, Game.trustPen(t) * 3))) return;
     // 혼인 동맹: 적대가 낮은 이웃에게 혼담을 넣는다
     const wk = Math.min(f, t) + '-' + Math.max(f, t); Game.G.wed = Game.G.wed || {};
     if (!Game.G.wed[wk] && C(cid).gold > 2500 && Game.hostile(f, t) < 45 && chance(.3)) {
       C(cid).gold -= 1000; let ok;
       if (Game.F(t).human) { Audio8.sfx('ok'); ok = await dipOk('wed', f, t, Game.fname(f) + '의 사자가 예물을 싣고 와서 혼인을 청합니다.\n받아들이면 4년간 동맹을 맺고 적대가 크게 줄어듭니다.', { o: ru, img: 'marriage', yes: '혼인 승낙', no: '거절' }); }
-      else ok = chance((100 - Game.hostile(f, t)) / 140 + Game.fameDip(f, t));
+      else ok = chance((100 - Game.hostile(f, t)) / 140 + Game.fameDip(f, t) - Game.trustPen(f));
       if (ok) { Game.G.wed[wk] = Game.G.turnCount; Game.setAlly(f, t, 48); Game.addHost(f, t, -60); if (Game.G.humans.length) { MapView.invalidate(); if (Game.F(t).human) await UI.msg('혼례가 성대하게 치러졌습니다. ' + Game.fname(f) + '과(와) 4년간 동맹을 맺었습니다.', { img: 'marriage', o: ru }); else UI.toast(Game.fname(f) + '과(와) ' + Game.fname(t) + '이(가) 혼인 동맹을 맺었습니다'); } }
       else Game.addHost(f, t, 5);
       return;
@@ -227,7 +231,7 @@ const AI = (() => {
         Audio8.sfx('ok');
         const ok = await dipOk('ally', f, t, Game.fname(f) + '의 사자가 와서 동맹을 청합니다. 받아들이시겠습니까?', { o: ru });
         if (ok) { Game.setAlly(f, t, 36); Game.addHost(f, t, -20); UI.toast(Game.fname(f) + '과(와) 동맹을 맺었습니다'); } else Game.addHost(f, t, 5);
-      } else { const nc = Game.G.cities.length; const heg = Game.G.factions.find(x => x.alive && x.id !== f && x.id !== t && Game.facCities(x.id).length / nc >= 0.35); if (chance((100 - Game.hostile(f, t)) / (heg ? 90 : 150) + Game.fameDip(f, t))) { Game.setAlly(f, t, 36); if (heg && Game.G.humans.length && Game.G.settings !== 0) UI.toast(Game.fname(f) + '과(와) ' + Game.fname(t) + '이(가) ' + Game.fname(heg.id) + '에 맞서 동맹을 맺었습니다'); } }
+      } else { const nc = Game.G.cities.length; const heg = Game.G.factions.find(x => x.alive && x.id !== f && x.id !== t && Game.facCities(x.id).length / nc >= 0.35); if (chance((100 - Game.hostile(f, t)) / (heg ? 90 : 150) + Game.fameDip(f, t) - Game.trustPen(f))) { Game.setAlly(f, t, 36); if (heg && Game.G.humans.length && Game.G.settings !== 0) UI.toast(Game.fname(f) + '과(와) ' + Game.fname(t) + '이(가) ' + Game.fname(heg.id) + '에 맞서 동맹을 맺었습니다'); } }
     } else if ((() => { const la = Game.F(t).human ? 0 : Math.min(1, Math.max(0, (Game.G.turnCount - 300) / 120)); return myP > tp * (4 - 2 * la) && Game.facCities(t).length <= 2 + Math.floor(6 * la) && Game.facCities(f).length >= Game.facCities(t).length * (1 + 1 * (1 - la) + 0.5); })()) { // 25년 이후에는 크게 밀리는 컴퓨터 세력이 항복을 받아들이기 쉬워진다
       if (Game.F(t).human) {
         Audio8.sfx('err');

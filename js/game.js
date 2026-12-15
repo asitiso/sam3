@@ -1,7 +1,7 @@
 'use strict';
 // ===== 게임 상태 / 턴 진행 / 월간 처리 / 이벤트 =====
 const ROLE_NAME = { r: '군주', g: '장군', s: '군사', m: '무관', c: '문관' };
-// 관직(삼국지5 계통): 공적을 쌓은 무장에게 군주가 내린다. 병력 상한·능력치가 오른다 (o.rk 없으면 0 — 이전 저장과 호환)
+// 관직(후기 시스템): 공적을 쌓은 무장에게 군주가 내린다. 병력 상한·능력치가 오른다 (o.rk 없으면 0 — 이전 저장과 호환)
 const RANK = ['', '교위', '도위', '중랑장', '편장군', '장군', '대장군'], RANK_MERIT = [0, 30, 80, 160, 280, 440, 650], RANK_COST = [0, 100, 200, 350, 550, 800, 1200], RANK_SOL = [0, 500, 1000, 1700, 2400, 3200, 4000], RANK_ST = [0, 0, 1, 1, 2, 3, 4];
 const MARKET = ['낙양', '장안', '허창', '업', '남피', '성도', '양양', '건업', '오', '수춘', '완', '서주', '진류', '강릉', '장사', '한중', '북해', '시상', '서량', '하비', '평원', '천수'];
 const ITEMS = [
@@ -14,7 +14,7 @@ const ITEMS = [
 ];
 const Game = (() => {
   let G = null; let loopToken = 0; let lastHuman = -1;
-  // ===== 무장 특기 (삼국지4 계통의 원작 자체 구성) =====
+  // ===== 무장 특기 (중기 시스템의 원작 자체 구성) =====
   const SKILL_D = { 무쌍: '근접 전투 공격 +20%', 기마: '전투 이동력 +1', 궁병: '원거리 공격 +20%', 수군: '물 위 전투 강화', 철벽: '받는 피해 -20%', 신산: '화계·계략 +20% · 반간계', 화계: '화계 성공 +25%', 인덕: '고무 효과 2배', 치료: '병자 쾌유 촉진 · 전투 중 인접 아군 회복', 발명: '내정 효과 +15%', 외교: '외교 +12%p · 전투 중 약한 적 권고', 첩보: '계략·밀정 +12%p · 전투 중 정찰', 상업: '상업 투자 +25%', 농정: '개간·치수 +25%', 축성: '축성 +30% · 낙석 가능', 탐색: '탐색·등용 성공 +12%p' };
   const SK_HIST = { 제갈량: '신산 화계 발명 외교', 주유: '신산 화계 수군', 방통: '신산 화계 첩보', 사마의: '신산 첩보 농정', 곽가: '신산 첩보', 순욱: '신산 외교 상업', 노숙: '외교 농정', 장소: '농정 외교', 유비: '인덕 외교', 조조: '인덕 첩보 기마', 손권: '인덕 외교 수군', 육손: '신산 화계 수군', 가후: '신산 첩보', 법정: '신산 첩보', 장완: '농정 외교', 비의: '외교', 조인: '철벽 축성 기마', 학소: '철벽 축성', 만총: '축성 외교', 화타: '치료 발명', 마균: '발명', 황충: '궁병 무쌍', 태사자: '궁병 무쌍 기마', 하후연: '궁병 기마', 능통: '궁병 수군', 감녕: '수군 무쌍', 유엽: '발명 신산', 양수: '첩보', 진궁: '첩보 신산', 간옹: '외교', 미축: '상업 외교', 미방: '상업', 손건: '외교', 사섭: '상업 외교', 장굉: '농정', 서서: '신산 첩보', 정욱: '신산 첩보', 전풍: '신산', 저수: '신산 첩보', 여몽: '신산 수군', 황개: '수군 화계', 마초: '무쌍 기마', 조운: '무쌍 기마', 관우: '무쌍 기마', 장비: '무쌍', 여포: '무쌍 기마', 마등: '기마', 서황: '철벽 기마', 장합: '철벽 기마', 순유: '신산 첩보', 진등: '외교 농정', 진규: '외교', 황월영: '발명 신산', 비위: '외교', 동윤: '농정 외교', 곽유지: '농정' };
   const HX = {}; const setHist = m => Object.assign(HX, m);
@@ -39,7 +39,7 @@ const Game = (() => {
   const SK_REQT = Object.fromEntries(Object.keys(SK_REQ).map(k => [k, Object.keys(SK_REQ[k]).map(t => STN[t] + ' ' + SK_REQ[k][t] + '↑').join(' · ')]));
   const skMargin = (o, k) => Math.min(...Object.keys(SK_REQ[k]).map(t => S(o, t) - SK_REQ[k][t]));
   const canLearn = (o, k) => !!SK_REQ[k] && !sk(o).includes(k) && sk(o).length < 4 && skMargin(o, k) >= 0;
-  // 전법(삼국지5 계통): 무장마다 익힌 전법(최대 3). 특기(최대 4)와 별개이고, 전투의 '전법' 단추로 쓴다. o.tac가 없는 이전 저장은 능력치로 처음 한 번 정해진다
+  // 전법(후기 시스템): 무장마다 익힌 전법(최대 3). 특기(최대 4)와 별개이고, 전투의 '전법' 단추로 쓴다. o.tac가 없는 이전 저장은 능력치로 처음 한 번 정해진다
   const TAC = { 낙석: '산·숲 위에서 사거리 3의 적에게 바위를 굴린다 (큰 피해, 혼란 가능)', 기습: '반격 없이 사거리 2의 적을 친다 (피해 ×1.4)', 고무: '반경 2 아군의 훈련 +10·혼란 해제·다음 날까지 공격 +15%', 혼란: '사거리 3의 적과 인접한 적을 혼란에 빠뜨린다 (지력)', 연노: '사거리 4의 적 둘을 연달아 쏜다 (각 ×0.9, 반격 없음)' };
   const TAC_NEED = { 낙석: '육전 60·지력 50', 기습: '무력 65 또는 육전 72', 고무: '매력 62', 혼란: '지력 68', 연노: '육전 65·무력 55' };
   const TAC_REQ = { 낙석: o => S(o, 'l') >= 60 && S(o, 'i') >= 50, 기습: o => S(o, 'w') >= 65 || S(o, 'l') >= 72, 고무: o => S(o, 'c') >= 62, 혼란: o => S(o, 'i') >= 68, 연노: o => S(o, 'l') >= 65 && S(o, 'w') >= 55 };
@@ -90,6 +90,20 @@ const Game = (() => {
   const rankOk = o => o.st === 'serve' && o.role !== 'r' && (o.rk || 0) < 6 && (o.merit || 0) >= RANK_MERIT[(o.rk || 0) + 1];
   const promote = o => { o.rk = (o.rk || 0) + 1; o.loy = Math.min(100, o.loy + 6); };
   const isAlly = (a, b) => a !== b && a >= 0 && b >= 0 && !!G.ally[Math.min(a, b) + '-' + Math.max(a, b)];
+  // 신뢰 이력(51차): 동맹을 스스로 깬 세력을 기록한다. 옛 저장에는 G.breaks가 없어도 된다(없으면 이력 없음)
+  const breakAlly = (a, b) => { const was = isAlly(a, b); setAlly(a, b, 0); if (was) { G.grudge = G.grudge || {}; { const gv = G.grudge[b] || (G.grudge[b] = {}), g0 = gv[a]; gv[a] = { t: G.turnCount || 0, until: (G.turnCount || 0) + 36, n: (g0 && g0.until >= (G.turnCount || 0) ? g0.n : 0) + 1 }; addHost(a, b, 10); } /* 54차: 파기당한 쪽의 원한 3년 */ G.breaks = G.breaks || {}; const r = G.breaks[a] || (G.breaks[a] = { n: 0, last: 0, to: [] }); r.n++; r.last = G.turnCount || 0; if (!r.to.includes(b)) r.to.push(b); } return was; };
+  const breakRec = f => { const r = G && G.breaks && G.breaks[f]; return r && r.n > 0 ? r : null; };
+  const trustAge = f => { const r = breakRec(f); return r ? Math.max(0, (G.turnCount || 0) - r.last) : 9999; };
+  // 이력이 있으면 협상이 어려워진다: 10년(120턴)에 걸쳐 사라지는 최대 −20%p(1회 −8%p, 2회 이상 −16~−20%p)
+  const trustPen = f => { const r = breakRec(f), a = trustAge(f); return r && a < 120 ? Math.min(.2, .08 * r.n) * (1 - a / 120) : 0; };
+  // 원한(54차): G.grudge[당한 세력][깬 세력] = { t, until, n }. 옛 저장에는 없어도 된다(없으면 원한 없음). 36개월 동안 남고 시간이 갈수록 옅어진다
+  const grudge = (v, b) => { const r = G && G.grudge && G.grudge[v] && G.grudge[v][b]; return r && r.until >= (G.turnCount || 0) ? r : null; };
+  const grudgeLeft = (v, b) => { const r = grudge(v, b); return r ? Math.max(0, r.until - (G.turnCount || 0)) : 0; };
+  const grudgeMul = (v, b) => { const r = grudge(v, b); return r ? 1 + 0.35 * Math.min(1.3, 0.5 + 0.5 * r.n) * (grudgeLeft(v, b) / 36) : 1; }; // 공격 우선순위(비율) 배수: 최대 ×1.35(2회 이상 ×1.45), 36개월에 걸쳐 1로
+  const grudgePen = (v, b) => { const r = grudge(v, b); return r ? Math.min(.3, .15 * r.n) * (grudgeLeft(v, b) / 36) : 0; }; // 원한 있는 쪽에 동맹 등을 청할 때 수락률 감점
+  const grudgeText = (v, b) => { const l = grudgeLeft(v, b); return l ? '원한 (' + Math.ceil(l / 12 * 10) / 10 + '년 남음)' : ''; };
+  // 동맹 파기 이력 표시용(52차): 없으면 ''. 예) 「동맹 파기 2회 (최근 3년 전)」
+  const trustText = f => { const r = breakRec(f); if (!r) return ''; const y = Math.floor(trustAge(f) / 12); return '동맹 파기 ' + r.n + '회 (' + (y < 1 ? '최근 1년 안' : '최근 ' + y + '년 전') + ')'; };
   const setAlly = (a, b, v) => { const k = Math.min(a, b) + '-' + Math.max(a, b); if (v) G.ally[k] = v; else delete G.ally[k]; };
   const hostile = (a, b) => G.rel[a][b];
   const addHost = (a, b, d) => { G.rel[a][b] = clamp(G.rel[a][b] + d, 0, 100); G.rel[b][a] = G.rel[a][b]; };
@@ -237,12 +251,13 @@ const Game = (() => {
       }
     }
     try { AI.prisonerTick(); } catch (e) { console.error(e); }
+    // 52차: 두 세력(3세력 이하)만 남은 대치가 오래가면 약한 쪽의 귀순 확률을 앞당겨 높였다(6년째부터 시작, 7년째부터 도시·병력이 앞선 쪽으로). 40년 안에 결판나지 않던 교착(하후패 대 강유) 대책
     // 후반 귀순: 25년이 지나면 정월마다, 천하의 패자(컴퓨터)에게 크게 밀리는 컴퓨터 세력이 스스로 귀순할 수 있다(해가 갈수록 확률 증가)
     if (G.month === 1 && G.turnCount > 300) {
       const al = G.factions.filter(x => x.alive); const top = al.slice().sort((a, b) => facCities(b.id).length - facCities(a.id).length)[0];
       if (top && !top.human) for (const fx of al) {
         if (fx === top || fx.human) continue; const nT = facCities(top.id).length, nF = facCities(fx.id).length;
-        if ((G.duoSince != null && G.turnCount - G.duoSince > (G.dbgFinalAge ?? 108) && nF < nT && chance(Math.min(0.6, 0.15 + (G.turnCount - G.duoSince - (G.dbgFinalAge ?? 108)) / 150))) || ((nF * 2.5 <= nT && nF <= 10) ? chance(Math.min(0.6, 0.12 + (G.turnCount - 300) / 400)) : (G.duoSince != null && G.turnCount - G.duoSince > (G.dbgDuoAge ?? 96) && nF * 1.8 <= nT && facSol(top.id) > facSol(fx.id) * 1.3 && chance(G.dbgDuoP ?? .2)))) { const rn = O(fx.ruler).n; Cmd.absorb(fx.id, top.id); if (G.humans.length) reports.push(rn + josa(rn, '이/가').slice(rn.length) + ' ' + fname(top.id) + '에 귀순했습니다'); }
+        if ((G.duoSince != null && G.turnCount - G.duoSince > (G.dbgFinalAge ?? 84) && nF < nT && chance(Math.min(0.6, (G.dbgFinalP ?? 0.2) + (G.turnCount - G.duoSince - (G.dbgFinalAge ?? 84)) / (G.dbgFinalR ?? 110)))) || ((nF * 2.5 <= nT && nF <= 10) ? chance(Math.min(0.6, 0.12 + (G.turnCount - 300) / 400)) : (G.duoSince != null && G.turnCount - G.duoSince > (G.dbgDuoAge ?? 72) && nF * 1.8 <= nT && facSol(top.id) > facSol(fx.id) * 1.3 && chance(G.dbgDuoP ?? .3)))) { const rn = O(fx.ruler).n; Cmd.absorb(fx.id, top.id); if (G.humans.length) reports.push(rn + josa(rn, '이/가').slice(rn.length) + ' ' + fname(top.id) + '에 귀순했습니다'); }
       }
     }
     // 대국의 과팽창: 천하의 35% 이상을 가진 컴퓨터 세력은 변방 태수가 독립하기 쉽다(시나리오 시작 15년 동안)
@@ -623,7 +638,7 @@ const Game = (() => {
     if (defer) G.reportFocus = id; else { MapView.centerOn(id, 1.7); MapView.select(id); MapView.setMarks([{ c: id, t: '⚠', blink: true }]); MapView.invalidate(); }
     UI.toast('※ ' + CITIES[id].n + (defer ? ' — 이번 차례에 지도가 그 도시를 비춥니다' : '으로 지도를 옮겼습니다')); return 'close';
   }
-  // 인물평(삼국지5식 무장 평가): 능력치 균형·최고치·나이·특기로 등급(S~D)과 유형·한 줄 평을 만든다. 세력 안 서열이 3위 안이면 함께 표시. 컴퓨터·플레이어 구분 없음(표시 전용)
+  // 인물평(후기식 무장 평가): 능력치 균형·최고치·나이·특기로 등급(S~D)과 유형·한 줄 평을 만든다. 세력 안 서열이 3위 안이면 함께 표시. 컴퓨터·플레이어 구분 없음(표시 전용)
   function officerProfile(o) {
     if (!o || o.st === 'hidden') return null;
     const w = S(o, 'w'), i = S(o, 'i'), c = S(o, 'c'), l = S(o, 'l'), sum = w + i + c + l, mx = Math.max(w, i, c, l), a = age(o), skl = sk(o);
@@ -737,7 +752,7 @@ const Game = (() => {
     tacLv, heirOk, tacDesc, heirGrudge, corpCmdr, cmdrMul, corpsShift, corpsSupply, reportCities, reportGo, officerProfile, officerGrade, officerGrowth, recBattle, recDuel, officerRecord, snapGrowth, mentorTac, heirDefect, heirLost, corpDeputy, corpLeader, heirTrain, fameDip, TAC, TAC_NEED, tac, canTac, learnTac, tacP, FAME_TITLES, fameTitle, fameMul, addFame,
     setQuiet: v => { qflag = !!v; }, quiet: () => qflag || !!(G && G.skip && Object.values(G.skip).some(v => v >= G.turnCount - 1) && !Main.turnActive), get G() { return G; }, set G(v) { G = v; }, newGame, run, stopLoop, O, C, F, S, age, portrait, cityOwner, factionColor, fname, offsIn, serving, facCities, facOffs, citySol, facSol, maxSol, sk, hasSk, SKILL_D, setHist, SK_REQ, SK_KIND, SK_REQT, canLearn, learn, learnP,
     known, hide, near, viewF, TITLES, aff, affText, kin, kinOf, oathOf,
-    isAlly, setAlly, hostile, addHost, alive, killOfficer, succession, destroyFaction, fixGov, leave, moveToAdjOwn, offCols, offSeen, facSeen, approxN, checkEnd, rebel,
+    isAlly, setAlly, breakAlly, grudge, grudgeLeft, grudgeMul, grudgePen, grudgeText, trustText, breakRec, trustAge, trustPen, hostile, addHost, alive, killOfficer, succession, destroyFaction, fixGov, leave, moveToAdjOwn, offCols, offSeen, facSeen, approxN, checkEnd, rebel,
     get lastHuman() { return lastHuman; }, set lastHuman(v) { lastHuman = v; }, _monthStart: () => monthStart()
   };
 })();
@@ -778,7 +793,7 @@ const History = (() => {
     if (!G.flags.guandu && G.year === 200 && G.month >= 2) {
       const a = facOf('조조'), b = facOf('원소');
       if (a >= 0 && b >= 0 && Game.facCities(a).some(c => CITIES[c.id].adj.some(j => Game.C(j).f === b))) {
-        G.flags.guandu = 1; Game.addHost(a, b, 40); Game.setAlly(a, b, 0);
+        G.flags.guandu = 1; Game.addHost(a, b, 40); Game.breakAlly(a, b);
         if (H) { Audio8.play('event'); await UI.msg('하북의 원소가 대군을 일으켜 남하를 준비하고 있습니다. 조조 역시 관도에 진을 쳤습니다.\n천하의 향방을 가를 결전이 다가옵니다! (양 세력 적대 상승)', { img: 'guandu' }); }
       }
     }
@@ -926,7 +941,7 @@ const History = (() => {
     // 이릉: 222년~, 관우가 죽고 유비·손권이 모두 군주
     const gyu = byName('관우');
     if (!G.flags.yiling && G.year >= 221 && facOf('유비') >= 0 && facOf('손권') >= 0 && (!gyu || gyu.st === 'dead')) {
-      G.flags.yiling = 1; const a = facOf('유비'), b = facOf('손권'); Game.setAlly(a, b, 0); Game.addHost(a, b, 60);
+      G.flags.yiling = 1; const a = facOf('유비'), b = facOf('손권'); Game.breakAlly(a, b); Game.addHost(a, b, 60);
       if (H) { Audio8.play('event'); await UI.msg('의형제 관우의 원수를 갚겠다며 유비가 대군을 일으켜 동오 정벌에 나섰습니다!\n(유비·손권 적대 최대) — 수비측에 육손이 있으면 화공을 조심하십시오.', { img: 'yiling', o: byName('유비') }); }
     }
     // 오장원: 234년~, 제갈량과 사마의가 서로 다른 세력

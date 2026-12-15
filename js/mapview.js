@@ -197,6 +197,17 @@ const MapView = (() => {
     if (t - wxLast > 66 && wxOn()) { wxLast = t; dirty = true; }
     if (!dirty) return; dirty = false; draw(blink);
   }
+  // 도시 깃발 옆 날씨 아이콘(54차): 직접 그린 9×9 도트. 이달 가장 확률 높은 날씨를 보여 준다(설정에서 끌 수 있음)
+  const WXI = {
+    맑음: ['....y....', '.y.....y.', '..yyyyy..', '..yyyyy..', 'y.yyyyy.y', '..yyyyy..', '..yyyyy..', '.y.....y.', '....y....'],
+    흐림: ['.........', '.........', '...www...', '..wwwww..', '.wwwwwwww', 'wwwwwwwww', 'wwwwwwwww', '.wwwwwww.', '.........'],
+    비: ['.........', '..ggg....', '.ggggg.gg', 'ggggggggg', 'ggggggggg', '.ggggggg.', '.b..b..b.', '..b..b...', '.b..b..b.'],
+    눈: ['.........', '..ggg....', '.ggggg.gg', 'ggggggggg', 'ggggggggg', '.ggggggg.', '.s..s..s.', '..s..s...', '.s..s..s.'],
+    안개: ['.........', 'ffffff...', '.........', '...ffffff', '.........', 'ffffff...', '.........', '...ffffff', '.........']
+  };
+  const WXC = { y: '#ffd830', w: '#f4f4f8', g: '#9aa4b8', b: '#4a90ff', s: '#ffffff', f: '#c0d0e0' }, wxImg = {}, wxTop = { key: -1, m: {} };
+  function wxIcon(w) { if (wxImg[w]) return wxImg[w]; const cv = document.createElement('canvas'); cv.width = cv.height = 9; const g = cv.getContext('2d'); (WXI[w] || WXI.흐림).forEach((row, yy) => { for (let xx = 0; xx < 9; xx++) { const ch = row[xx]; if (ch !== '.') { g.fillStyle = WXC[ch]; g.fillRect(xx, yy, 1, 1); } } }); return (wxImg[w] = cv); }
+  function wxOf(cid) { const G = Game.G, key = G.year * 100 + G.month; if (wxTop.key !== key) { wxTop.key = key; wxTop.m = {}; } if (wxTop.m[cid] === undefined) wxTop.m[cid] = typeof Battle !== 'undefined' && Battle.forecast ? Battle.forecast(cid).top : null; return wxTop.m[cid]; }
   function draw(blink) {
     const season = SEASON(Game.G ? Game.G.month : 1);
     if (!base || baseSeason !== season) buildBase(season);
@@ -231,6 +242,7 @@ const MapView = (() => {
       const label = c.n; const tw = ctx.measureText(label).width + 6;
       ctx.fillStyle = 'rgba(10,10,30,.78)'; ctx.fillRect(x - tw / 2, y + cs * .62, tw, fs + 3);
       ctx.fillStyle = f >= 0 ? '#fff' : '#d8d0b8'; ctx.fillText(label, x, y + cs * .62 + 2);
+      if (Main.settings && Main.settings.wxicon !== false && Game.G) { const w = wxOf(c.id); if (w) { const k = cs >= 17 ? 2 : 1, px = Math.round(x + cs * .55), py = Math.round(y - cs * 1.15 - 9 * k * .3); ctx.fillStyle = 'rgba(8,10,34,.72)'; ctx.fillRect(px - 1, py - 1, 9 * k + 2, 9 * k + 2); ctx.drawImage(wxIcon(w), px, py, 9 * k, 9 * k); } }
     }
     // 천자 소재 ★ / 밀정 👁
     { const G = Game.G; if (G) { ctx.font = (cs * .95) + 'px sans-serif'; if (G.emperor >= 0) { const c = CITIES[G.emperor]; const [x, y] = toScreen(c.lon, c.lat); ctx.fillStyle = '#ffe040'; ctx.fillText('★', x - cs * 1.1, y - cs * 1.1); } const vf = Game.viewF(); if (vf >= 0 && G.spies) for (const k in G.spies) { const [f, cid] = k.split('-').map(Number); if (f !== vf) continue; const c = CITIES[cid]; const [x, y] = toScreen(c.lon, c.lat); { const ex = x + cs * 1.3, ey = y - cs * .8; ctx.save(); ctx.fillStyle = '#f4f4f4'; ctx.strokeStyle = '#202020'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ex, ey, cs * .45, cs * .27, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#1e4a98'; ctx.beginPath(); ctx.arc(ex, ey, cs * .15, 0, 7); ctx.fill(); ctx.restore(); } } } }

@@ -294,3 +294,18 @@ img.tbanner{border-color:#8294e0;box-shadow:0 .15em .4em #0008}
 .rkicon{width:1.6em;height:1.6em;image-rendering:pixelated;vertical-align:middle}
 .mlayer{isolation:isolate}
 @media (max-height:420px){.tsearch{min-height:1.9em;padding:.05em .5em;font-size:.9em;margin-bottom:.2em}.fbar{margin-bottom:.2em}}
+
+/* 51차: 전투 상단 날씨 버튼 — 터치 영역을 눈에 보이는 크기보다 넓게 */
+.topbar .wxchip{position:relative;min-width:3.4em;min-height:2.3em;padding:0 .7em;font-size:.92em;white-space:nowrap;flex:none}
+.topbar .wxchip::after{content:'';position:absolute;inset:-.5em -.3em}
+
+/* 53차: 전투 종료 연출 띠 */
+.endbanner{position:fixed;left:0;right:0;top:34%;height:30%;z-index:85;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1em;animation:endband 1.7s ease-out forwards;background:linear-gradient(90deg,#0000,#3a2a06dd 18%,#7a5a10ee 50%,#3a2a06dd 82%,#0000);border-top:.12em solid #f4d878;border-bottom:.12em solid #f4d878}
+.endbanner span{font-size:2.4em;font-weight:bold;letter-spacing:.35em;color:#fff2b8;text-shadow:.07em .07em 0 #000,0 0 .6em #ffcc4488}
+.endbanner em{font-style:normal;font-size:.95em;color:#ffe9a8;text-shadow:.08em .08em 0 #000}
+.endbanner.lost{background:linear-gradient(90deg,#0000,#1a1a2add 18%,#303050ee 50%,#1a1a2add 82%,#0000);border-color:#8890b8}
+.endbanner.lost span{color:#c8cce8;text-shadow:.07em .07em 0 #000}
+@keyframes endband{0%{clip-path:inset(0 50% 0 50%);opacity:0}20%{clip-path:inset(0 0 0 0);opacity:1}80%{opacity:1}100%{opacity:0}}
+.lowfx .endbanner{animation-duration:1s}
+.endbanner small{display:block;margin-top:.35em;font-size:.82em;color:#fff6d0;text-shadow:.08em .08em 0 #000;max-width:92vw;text-align:center;white-space:normal}
+.endbanner.lost small{color:#dde0f4}

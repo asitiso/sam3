@@ -2,7 +2,7 @@
 // ===== 전쟁 처리 (출진 → 전투 → 점령/포로) =====
 const War = (() => {
   const O = id => Game.O(id), C = id => Game.C(id), S = Game.S;
-  // ===== 병기 (삼국지4 계통, 원작 구성): 도시에서 제작해 출진 때 편성한다 =====
+  // ===== 병기 (중기 시스템, 원작 구성): 도시에서 제작해 출진 때 편성한다 =====
   const WPN = { cata: { n: '투석기', cost: 400, d: '사거리 3 · 성문과 성내 부대에 강함' }, cbow: { n: '연노', cost: 350, d: '사거리 3 · 강력한 원거리 사격' }, ram: { n: '충차', cost: 300, d: '성문 파괴 특화 · 화살에 강함' }, mong: { n: '몽충', cost: 350, d: '수전 · 젖은 가죽을 씌운 돌격선 (화공·화살에 강함)', sea: 1 }, nusun: { n: '누선', cost: 450, d: '수전 · 사거리 2 누각선 (화공에 약함)', sea: 1 } };
   const eng = c => { const e = c.eng || (c.eng = {}); for (const k of ['cata', 'cbow', 'ram', 'mong', 'nusun']) e[k] = e[k] || 0; return e; };
   // 진형 숙련도: 세력마다 진형별 0~100 (기본 30). 전투에서 쓰거나 '진형 훈련'으로 오르고, 진형 효과의 크기가 (0.7 + 숙련/100)배가 된다 (쉬움·보통의 컴퓨터는 60까지)
@@ -66,12 +66,13 @@ const War = (() => {
     }
     const xpB = {}; let res;
     const hev = await History.battle(attF, defF, tgt, offs, chosen, naval, attHuman || defHuman || view);
+    const wx0 = Battle.rollWeather(tgt); // 전투 날씨를 미리 정해 시작 알림에 보여 준다(49차)
     if (show) {
-      await UI.msg(CITIES[tgt].n + ' ' + (naval ? '수상전' : '공성전') + ' 개시!\n' + Game.fname(attF) + ' ' + fmt(offs.reduce((a, o) => a + o.sol, 0)) + ' 대 ' + Game.fname(defF) + ' ' + fmt(chosen.reduce((a, o) => a + o.sol, 0)), { img: [...offs, ...chosen].some(o => o.tribe || (o.f >= 0 && Game.F(o.f).tribe)) ? 'nanman_battle' : naval ? 'naval' : 'siege', auto: 2200 });
+      await UI.msg(CITIES[tgt].n + ' ' + (naval ? '수상전' : '공성전') + ' 개시!\n' + Game.fname(attF) + ' ' + fmt(offs.reduce((a, o) => a + o.sol, 0)) + ' 대 ' + Game.fname(defF) + ' ' + fmt(chosen.reduce((a, o) => a + o.sol, 0)) + '\n날씨: ' + wx0.text + '\n효과: ' + wx0.fx, { img: [...offs, ...chosen].some(o => o.tribe || (o.f >= 0 && Game.F(o.f).tribe)) ? 'nanman_battle' : naval ? 'naval' : 'siege', auto: 2200 });
       let fa = Battle.aiForm(offs), fd = Battle.aiForm(chosen, fa);
       if (attHuman && !(Game.C(fromCid) && Game.C(fromCid).deleg)) fa = await Battle.pickForm(fromCid, offs, fd, Game.fname(attF)); else if (attHuman) fa = Battle.aiForm(offs, fd);
       if (defHuman && dm === 'ask') fd = await Battle.pickForm(tgt, chosen, fa, Game.fname(defF));
-      res = await Battle.run({ xp: xpB, city: tgt, from: fromCid, naval, chibi: hev.chibi, watch: view, att: { f: attF, offs, rice, human: attHuman, form: fa, wp: wpA, lost: lostA, elv: !attHuman && defHuman && soft ? Math.min(1, C(fromCid).engLv || 0) : (C(fromCid).engLv || 0), auto: attHuman && Game.C(fromCid) && Game.C(fromCid).deleg }, def: { f: defF, offs: chosen, rice: T.rice, human: defHuman, auto: defHuman && dm === 'deploy', form: fd, wp: wpD, lost: lostD, elv: attHuman && !defHuman && soft ? Math.min(1, T.engLv || 0) : (T.engLv || 0) } });
+      res = await Battle.run({ xp: xpB, wx0: wx0.w, city: tgt, from: fromCid, naval, chibi: hev.chibi, watch: view, att: { f: attF, offs, rice, human: attHuman, form: fa, wp: wpA, lost: lostA, elv: !attHuman && defHuman && soft ? Math.min(1, C(fromCid).engLv || 0) : (C(fromCid).engLv || 0), auto: attHuman && Game.C(fromCid) && Game.C(fromCid).deleg }, def: { f: defF, offs: chosen, rice: T.rice, human: defHuman, auto: defHuman && dm === 'deploy', form: fd, wp: wpD, lost: lostD, elv: attHuman && !defHuman && soft ? Math.min(1, T.engLv || 0) : (T.engLv || 0) } });
       drillAdd(attF, fa, 3); drillAdd(defF, fd, 3);
       Main.showMain();
     } else { res = autoResolve(attF, defF, tgt, offs, chosen, wpA, wpD); if (hev.chibi && res.winner === 0 && chance(.7)) { res.winner = 1; offs.forEach(o => o.sol = Math.floor(o.sol * .4)); } }
@@ -218,7 +219,7 @@ const Battle = (() => {
     COLS = cols; ROWS = rows;
   }
   const TER = { P: { n: '평지', cost: [1, 1, 1], def: 1.0, burn: .22 }, G: { n: '초원', cost: [1, 1, 1], def: 1.0, burn: .38 }, F: { n: '숲', cost: [2, 3, 2], def: 1.2, burn: .5 }, M: { n: '산', cost: [3, 5, 3], def: 1.4, burn: .08 }, W: { n: '강', cost: [3, 4, 3], def: .9, burn: 0 }, B: { n: '다리', cost: [1, 1, 1], def: 1.0, burn: .1 }, L: { n: '성벽', cost: [99, 99, 99], def: 2, burn: 0 }, D: { n: '성문', cost: [1, 1, 1], def: 1.6, burn: .05 }, K: { n: '본성', cost: [1, 1, 1], def: 1.9, burn: 0 }, T: { n: '성내', cost: [1, 1, 1], def: 1.35, burn: .15 }, V: { n: '마을', cost: [1, 1, 1], def: 1.2, burn: .35 } };
-  // ===== 전투 진형 (삼국지4 계통, 원작 구성) : 어린 > 방진 > 학익 > 어린 =====
+  // ===== 전투 진형 (중기 시스템, 원작 구성) : 어린 > 방진 > 학익 > 어린 =====
   const FORMS = { 어린: { d: '근접 공격 +8%', beat: '방진' }, 방진: { d: '받는 피해 -8%', beat: '학익' }, 학익: { d: '원거리 공격 +10%', beat: '어린' }, 장사: { d: '약점도 강점도 없음', beat: null } };
   const FN = k => (k.endsWith('진') ? k : k + '진');
   // 진형 배치: 슬롯 우선순위(낮을수록 먼저). f=맨 앞줄 기준 깊이(0=최전열), dy=중앙 행과의 거리
@@ -336,7 +337,7 @@ const Battle = (() => {
         shuffle(forest);
         for (const u of defU.slice(0, defU.length >= 4 ? 2 : defU.length >= 2 ? 1 : 0)) { const p = forest.pop(); if (!p) break; u.x = p[0]; u.y = p[1]; u.hid = true; }
       }
-      newWeather();
+      newWeather(setup.wx0);
       buildScreen();
       log('전투 개시! ' + Game.fname(B.f[0]) + ' 대 ' + Game.fname(B.f[1]));
       { const jp = []; for (const sd of [0, 1]) { const us = B.units.filter(u => u.side === sd); for (const [x, y] of War.jointPairs(us.map(u => u.o))) jp.push(x.n + '·' + y.n); } if (jp.length) log('★ 의형제 합동 출진: ' + jp.slice(0, 2).join(', ') + ' — 공격 +4% · 수비 +3%'); }
@@ -363,9 +364,62 @@ const Battle = (() => {
     }
     return p;
   }
-  function newWeather() {
+  // 날씨 효과표(50차): 전투 규칙과 알림 문구가 같은 표를 읽는다. mv 이동력, cavmv 기병 추가 이동력, ranged 원거리 공격 배율, river 강 이동비용, nofire 화계 불가, douse 불길 소멸, fireP 화계 성공률 보정, spread 불길 번짐 배율
+  const WX_FX = { 맑음: { fireP: .05, spread: 1.2 }, 흐림: {}, 비: { mv: -1, ranged: .8, river: 1, nofire: 1, douse: 1 }, 눈: { mv: -1, cavmv: -1, ranged: .8, nofire: 1 }, 안개: { ranged: .85, fireP: -.08, spread: .8 } };
+  const wxf = () => WX_FX[B.weather] || {};
+  function wxFxText(w) {
+    const x = WX_FX[w] || {}, p = [];
+    if (x.mv) p.push('이동력 ' + x.mv + (x.cavmv ? ' (기병 ' + (x.mv + x.cavmv) + ')' : ''));
+    if (x.ranged) p.push('원거리 공격 −' + Math.round((1 - x.ranged) * 100) + '%');
+    if (x.river) p.push('강 건너기 +' + x.river);
+    if (x.nofire) p.push('화계 불가'); if (x.douse) p.push('번진 불이 꺼짐');
+    if (x.fireP) p.push('화계 성공 ' + (x.fireP > 0 ? '+' : '−') + Math.round(Math.abs(x.fireP) * 100) + '%p');
+    if (x.spread) p.push('불길 번짐 ×' + x.spread);
+    return p.length ? p.join(' · ') : '특별한 효과 없음 (시야만 어둑함)';
+  }
+  const WX_WHY = {
+    남방우기: ['남방 우기', '남녘의 장맛비', '습한 남쪽의 우기'], 장마: ['중원 장마철', '강가에 퍼붓는 장맛비', '길게 이어지는 장마'], 혹한: ['북방의 혹한', '삭풍 속의 큰 눈', '북녘의 폭설'], 북겨울: ['북방 겨울', '눈 덮인 북쪽의 겨울', '북쪽 들판의 눈발'], 추위: ['겨울 추위', '때아닌 눈발', '얼어붙은 겨울 하늘'], 철지난눈: ['북쪽 끝의 철 지난 눈', '계절을 거스른 눈', '북녘의 이른 눈·늦은 눈'], 남겨울: ['따뜻한 남방 겨울', '푸근한 남녘의 겨울'],
+    맑음: { 봄: ['화창한 봄볕', '꽃바람 부는 봄'], 여름: ['쨍쨍한 여름', '뜨거운 한낮'], 가을: ['높고 맑은 가을 하늘', '선선한 가을바람'], 겨울: ['맑고 찬 겨울 하늘', '시린 겨울 햇살'] },
+    흐림: { 봄: ['잔뜩 흐린 봄날', '꽃샘 구름'], 여름: ['후텁지근한 먹구름', '무더운 흐린 날'], 가을: ['쓸쓸한 가을 구름', '회색빛 가을 하늘'], 겨울: ['낮게 깔린 겨울 구름', '눈을 머금은 하늘'] },
+    비: { 봄: ['봄비', '궂은 봄비'], 여름: ['한여름 소나기', '쏟아지는 여름비'], 가을: ['스산한 가을비', '추적추적 내리는 비'], 겨울: ['차가운 겨울비', '얼어붙을 듯한 비'] },
+    안개: { 봄: ['자욱한 봄 안개', '새벽 물안개'], 여름: ['눅눅한 안개', '강가의 짙은 안개'], 가을: ['자욱한 가을 안개', '서리 낀 새벽 안개'], 겨울: ['얼어붙은 안개', '찬 안개'] },
+    눈: { 봄: ['늦은 봄눈'], 여름: ['괴이한 눈'], 가을: ['이른 첫눈'], 겨울: ['함박눈', '소복이 쌓이는 눈'] }
+  };
+  const wxPick = a => a[Math.floor(Math.random() * a.length)];
+  // 전투 시작 알림용: 날씨를 미리 굴리고 이유를 한 줄로 설명한다(49차). 같은 날씨가 1일째 하늘이 된다
+  function rollWeather(city) {
+    const G = Game.G, bs = !(typeof Main !== 'undefined' && Main.settings && Main.settings.bseason === false), m = G.month, season = bs ? SEASON(m) : '여름', pr = weatherProbs(season, city, m);
+    let r = Math.random(), w = '맑음'; for (const k in pr) { if (r < pr[k]) { w = k; break; } r -= pr[k]; }
+    const la = CITIES[city] ? CITIES[city].lat : 33, win = season === '겨울'; let why = wxPick((WX_WHY[w] || WX_WHY.맑음)[season] || ['날씨']);
+    if (bs) {
+      if (w === '비' && !win && m >= 5 && m <= 9 && MapView.wxDens('rain', la, m) > 0) why = wxPick(WX_WHY[la < 30 ? '남방우기' : '장마']);
+      else if (w === '눈') why = wxPick(WX_WHY[win ? (la >= 37 ? '혹한' : la >= 34 ? '북겨울' : '추위') : '철지난눈']);
+      else if (w === '맑음' && win && la < 30) why = wxPick(WX_WHY.남겨울);
+    }
+    return { w, why, text: why + ' — ' + w, fx: wxFxText(w) };
+  }
+  // 목적지 이번 달 예상 날씨(51차): 전투 날씨 확률표를 그대로 읽어 확률 순으로 돌려준다. bad는 확률 15% 이상인 악천후 중 가장 높은 것
+  function forecast(city, month) {
+    const G = Game.G, m = month || G.month, bs = !(typeof Main !== 'undefined' && Main.settings && Main.settings.bseason === false), season = bs ? SEASON(m) : '여름', pr = weatherProbs(season, city, m);
+    const tot = Object.values(pr).reduce((a, b) => a + Math.max(0, b), 0) || 1, list = Object.entries(pr).map(([w, p]) => [w, Math.round(Math.max(0, p) / tot * 100)]).filter(a => a[1] > 0).sort((a, b) => b[1] - a[1]);
+    const badL = list.filter(a => a[0] !== '맑음' && a[0] !== '흐림' && a[1] >= 15), bad = badL.length ? { w: badL[0][0], p: badL[0][1], fx: wxFxText(badL[0][0]).split(' · ').filter(x => !/강 건너기|불이 꺼짐/.test(x)).join(' · ').replace('이동력', '이동').replace('원거리 공격', '원거리') } : null;
+    return { month: m, season, list, top: list[0][0], text: list.slice(0, 3).map(a => a[0] + ' ' + a[1] + '%').join(' · '), bad };
+  }
+  // 상단 「날씨」 버튼(51차): 지금 하늘의 효과와 바람, 이 지역 이번 달 날씨 분포를 한 번에 본다
+  function wxInfo() {
+    if (!B) return;
+    const q = forecast(B.setup.city, Game.G.month);
+    UI.toast('하늘: ' + B.weather + ' — ' + wxFxText(B.weather) + '\n바람: ' + WIND_N[B.wind] + '풍 ' + '●'.repeat(B.ws) + ' (불길은 바람 방향으로 번집니다)\n이번 달 ' + (CITIES[B.setup.city] || {}).n + ' 날씨 분포: ' + q.text, 6500);
+  }
+  // 전투 중 날씨가 바뀔 때의 알림(51차): 바뀐 날씨와 효과 한 줄. 효과 문구는 시작 알림과 같은 표(WX_FX)에서 온다
+  function wxChanged(w0) {
+    const w = B.weather, fx = wxFxText(w), t = '날씨가 바뀌었다: ' + w0 + ' → ' + w + '\n효과: ' + fx;
+    log('날씨 변화 ' + w0 + ' → ' + w + ' — ' + fx);
+    if (B.human && (B.human[0] || B.human[1]) && !(Main.settings && Main.settings.quiet)) UI.toast(t, 3800);
+  }
+  function newWeather(first) {
     const pr = weatherProbs(B.season, B.setup.city, Game.G.month); let r = Math.random(), w = '맑음'; for (const k in pr) { if (r < pr[k]) { w = k; break; } r -= pr[k]; }
-    B.weather = w; if (chance(.35)) B.wind = (B.wind + (chance(.5) ? 1 : 5)) % 6; B.ws = clamp(B.ws + rnd(-1, 1), 0, 3);
+    if (first) w = first; B.weather = w; if (chance(.35)) B.wind = (B.wind + (chance(.5) ? 1 : 5)) % 6; B.ws = clamp(B.ws + rnd(-1, 1), 0, 3);
     if (B.setup.naval && Game.G.year >= 208 && Game.G.year <= 209 && B.day >= 5 && B.units.some(u => u.alive && u.side === 1 && ['주유', '제갈량', '황개'].includes(u.o.n))) { B.wind = B.attLeft ? 3 : 0; B.ws = 3; B.weather = '맑음'; }
   }
   function log(t) { B.log.push(fixJosa(t)); if (B.log.length > 40) B.log.shift(); const L = $('#blog'); if (L) L.innerHTML = B.log.slice(-4).map(x => el('div', {}, x).outerHTML).join(''); }
@@ -552,7 +606,7 @@ const Battle = (() => {
     if (!side) return;
     const W = '하늘:' + B.weather + ' 바람:' + WIND_N[B.wind] + '풍' + '●'.repeat(B.ws);
     topbar.innerHTML = '';
-    topbar.append(el('span', { class: 'date' }, B.day + '일째/30'), el('span', { class: 'who' }, (B.side === 0 ? '▶공격 ' : '▶수비 ') + Game.fname(B.f[B.side]) + '  ' + W + (B.form && B.form[0] ? '  진형:' + B.form[0] + (B.form[1] ? '/' + B.form[1] : '') : '')), el('span', {}, '군량 ' + fmt(Math.max(0, B.rice[0])) + '/' + fmt(Math.max(0, B.rice[1]))));
+    topbar.append(el('span', { class: 'date' }, B.day + '일째/30'), el('span', { class: 'who' }, (B.side === 0 ? '▶공격 ' : '▶수비 ') + Game.fname(B.f[B.side]) + '  ' + W + (B.form && B.form[0] ? '  진형:' + B.form[0] + (B.form[1] ? '/' + B.form[1] : '') : '')), el('span', {}, '군량 ' + fmt(Math.max(0, B.rice[0])) + '/' + fmt(Math.max(0, B.rice[1]))), UI.btn('날씨', wxInfo, 'wxchip'));
     side.innerHTML = '';
     const u = B.sel; const box = el('div', { class: 'win bunit' });
     if (u) {
@@ -623,14 +677,14 @@ const Battle = (() => {
   // ---------- 이동 ----------
   function reachable(u) {
     const ci = TYPE[u.type].ci;
-    const mp = TYPE[u.type].mp + (ab(u, '기마') ? 1 : 0) + Math.floor(u.o.tr / 40) + (u.o.item >= 0 && ITEMS[u.o.item].mv ? ITEMS[u.o.item].mv : 0) - (B.weather === '비' || B.weather === '눈' ? 1 : 0) - (B.weather === '눈' && ci === 1 ? 1 : 0);
+    const mp = TYPE[u.type].mp + (ab(u, '기마') ? 1 : 0) + Math.floor(u.o.tr / 40) + (u.o.item >= 0 && ITEMS[u.o.item].mv ? ITEMS[u.o.item].mv : 0) + (wxf().mv || 0) + (ci === 1 ? (wxf().cavmv || 0) : 0);
     const best = new Map([[u.x + ',' + u.y, 0]]); const q = [[u.x, u.y, 0]];
     while (q.length) {
       q.sort((a, b) => a[2] - b[2]); const [x, y, c] = q.shift();
       if (c > 0 && enemyAdj(u, x, y)) continue; // ZOC
       for (const [a, b] of nb(x, y)) {
         const t = B.map[b][a]; let cost = TER[t].cost[ci];
-        if (B.naval && t === 'W') cost = 2; else if (t === 'W' && B.weather === '비') cost += 1; // 비로 강이 불어남
+        if (B.naval && t === 'W') cost = 2; else if (t === 'W' && wxf().river) cost += wxf().river; // 비로 강이 불어남
         if (t === 'D' && u.side === 0) continue; // 공격측은 성문 통과 불가 (파괴 시 T)
         if (t === 'L') continue;
         if (B.fire[b][a] > 0) continue;
@@ -670,7 +724,7 @@ const Battle = (() => {
       const e = unitAt(x, y);
       if (e && e.hid && e.side !== u.side) continue;
       if (k === 'atk') { if (e && e.side !== u.side) res.push([x, y]); else if (!e && u.side === 0 && B.map[y][x] === 'D' && (d === 1 || (u.type === 'cata' && d <= R))) res.push([x, y]); }
-      else if (k === 'fire') { if (TER[B.map[y][x]].burn > 0.05 && !B.fire[y][x] && B.weather !== '비' && B.weather !== '눈') res.push([x, y]); }
+      else if (k === 'fire') { if (TER[B.map[y][x]].burn > 0.05 && !B.fire[y][x] && !wxf().nofire) res.push([x, y]); }
       else if (k === 'trick') { if (e && e.side !== u.side && !e.conf) res.push([x, y]); }
       else if (k === 'duel') { if (e && e.side !== u.side) res.push([x, y]); }
       else if (k === 'tac') { if (e && e.side !== u.side && (B.tkey !== '혼란' || !e.conf) && (B.tkey !== '낙석' || ['M', 'F'].includes(B.map[u.y][u.x]))) res.push([x, y]); }
@@ -690,7 +744,7 @@ const Battle = (() => {
     u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide();
   }
   const pct = p => '성공 약 ' + Math.round(p * 20) * 5 + '%';
-  function fireP(u, e, x, y) { return clamp(0.3 + S(u.o, 'i') / 150 - (e ? S(e.o, 'i') / 400 : 0) + (ab(u, '신산') ? 0.2 : 0) + (ab(u, '화계') ? 0.25 : 0) + (B.weather === '맑음' ? 0.05 : 0) - (B.weather === '안개' ? 0.08 : 0) + (B.map[y][x] === 'F' ? 0.08 : 0), 0.1, 0.95); }
+  function fireP(u, e, x, y) { return clamp(0.3 + S(u.o, 'i') / 150 - (e ? S(e.o, 'i') / 400 : 0) + (ab(u, '신산') ? 0.2 : 0) + (ab(u, '화계') ? 0.25 : 0) + (wxf().fireP || 0) + (B.map[y][x] === 'F' ? 0.08 : 0), 0.1, 0.95); }
   function trickP(u, e, tk) {
     let p = clamp(0.25 + (S(u.o, 'i') - S(e.o, 'i')) / 80, 0.05, 0.9);
     if (ab(u, '신산')) p += 0.2;
@@ -744,8 +798,7 @@ const Battle = (() => {
     if (bonded(a)) atk *= 1.1; // 의형제·혈족이 곁에서 싸우면 사기가 오른다
     if (ranged && ab(a, '궁병')) atk *= 1.2;
     if (B.form && B.form[a.side]) { const fa = B.form[a.side], fd = B.form[d.side], ma = .7 + pEff(a.side, fa) / 100, md = .7 + pEff(d.side, fd) / 100, fe = formEdge(fa, fd); atk *= 1 + (fe > 0 ? .1 * ma : fe < 0 ? -.1 * md : 0) + ma * ((fa === '어린' && !ranged ? .08 : 0) + (fa === '학익' && ranged ? .1 : 0)); if (fd === '방진') atk *= 1 - .08 * md; }
-    if (ranged && (B.weather === '비' || B.weather === '눈')) atk *= 0.8;
-    if (ranged && B.weather === '안개') atk *= 0.85;
+    if (ranged && wxf().ranged) atk *= wxf().ranged;
     if (ranged && B.map[a.y][a.x] === 'M') atk *= 1.15; // 고지 사격
     if (!B.naval && B.map[a.y][a.x] === 'W' && !ab(a, '수군')) atk *= a.type === 'cav' ? 0.7 : 0.85; // 도강 중 전투력 저하
     if (!B.naval && td === 'W' && !ab(d, '수군')) atk *= 1.12; // 물에 선 적은 취약
@@ -782,8 +835,8 @@ const Battle = (() => {
       } else if (e) {
         const ranged = dist(u.x, u.y, x, y) > 1;
         const amb = u.hid; if (amb) { u.hid = false; log('복병 출현! ' + u.o.n + ' 부대의 기습!'); }
-        const d1 = Math.min(e.sol, Math.round(dmg(u, e, ranged) * (amb ? 1.3 : 1))); e.sol -= d1; pop(x, y, '-' + d1, '#ff8060'); Audio8.sfx(ranged ? 'arrow' : 'hit');
-        let d2 = 0; if (!ranged && e.sol > 0) { d2 = Math.min(u.sol, Math.round(dmg(e, u, false) * 0.5)); u.sol -= d2; pop(u.x, u.y, '-' + d2, '#ff8060'); }
+        const d1 = Math.min(e.sol, Math.round(dmg(u, e, ranged) * (amb ? 1.3 : 1))); e.sol -= d1; hlDmg(u, d1); pop(x, y, '-' + d1, '#ff8060'); Audio8.sfx(ranged ? 'arrow' : 'hit');
+        let d2 = 0; if (!ranged && e.sol > 0) { d2 = Math.min(u.sol, Math.round(dmg(e, u, false) * 0.5)); u.sol -= d2; hlDmg(e, d2); pop(u.x, u.y, '-' + d2, '#ff8060'); }
         log(u.o.n + '→' + e.o.n + ' 공격! 적 -' + d1 + (d2 ? ' / 아군 -' + d2 : '') + (engTer(u) ? ' (' + engTer(u)[1] + ')' : ''));
         xp(u, ranged ? 'ranged' : 'melee'); if (!ranged && u.type === 'cav') xp(u, 'ride'); if (B.naval) xp(u, 'naval'); if (e.sol > 0) xp(e, 'guard');
         if (u.type === 'beast' && e.sol > 0 && e.type !== 'beast' && chance(.25)) { e.conf = 2; pop(e.x, e.y, '공포!', '#ff80ff'); log(e.o.n + ' 부대가 맹수에 겁을 먹고 혼란에 빠졌다!'); }
@@ -888,6 +941,7 @@ const Battle = (() => {
     Audio8.play(B.naval ? 'naval' : 'battle');
     const loser = r.winner === 0 ? e : u, winner = r.winner === 0 ? u : e;
     try { Game.recDuel(winner.o, loser.o, r.result === 'draw'); } catch (e) { }
+    hl().duels.push({ w: winner.o.n, l: loser.o.n, side: winner.side, res: r.result }); if (r.result === 'kill' || r.result === 'capture') hl().def[winner.o.id] = (hl().def[winner.o.id] || 0) + 1;
     if (r.result === 'draw') { log('일기토 무승부!'); return; }
     log(winner.o.n + '이(가) 일기토에서 승리!');
     winner.o.tr = Math.min(100, winner.o.tr + 5);
@@ -897,7 +951,22 @@ const Battle = (() => {
     else { loser.o.tr = Math.max(10, loser.o.tr - 20); loser.sol = Math.floor(loser.sol * 0.8); log(loser.o.n + ' 도주! 부대 사기 저하'); }
   }
   function burnUnit(u) { const d = Math.round(u.sol * (0.12 + Math.random() * 0.15) * (B.map[u.y][u.x] === 'F' ? 1.3 : 1) * (u.type === 'rattan' ? 2.5 : u.type === 'mong' ? 0.5 : u.type === 'nusun' ? 1.5 : 1)); if (u.type === 'rattan') log('기름 먹인 등갑에 불이 옮겨붙었다!'); u.sol -= d; pop(u.x, u.y, '-' + d, '#ffa020'); log(u.o.n + ' 부대가 불길에 휩싸였다! -' + d); if (u.sol <= 0) defeat(u, null); }
+  // 전투 하이라이트(54차): 장수별 준 피해·격파 수와 일기토 기록. 승패 연출 띠의 한 줄이 이 기록에서 나온다
+  const hl = () => B.hl || (B.hl = { dmg: {}, def: {}, duels: [] });
+  const hlDmg = (u, d) => { if (B && u && u.o && d > 0) hl().dmg[u.o.id] = (hl().dmg[u.o.id] || 0) + d; };
+  function highlightLine(winner) {
+    const H = B.hl || { dmg: {}, def: {}, duels: [] }, mine = B.units.filter(u => u.side === winner);
+    let best = null, bs = 0; for (const u of mine) { const sc = (H.def[u.o.id] || 0) * 4000 + (H.dmg[u.o.id] || 0); if (sc > bs) { bs = sc; best = u; } }
+    const parts = [];
+    if (best) { const dd = H.def[best.o.id] || 0, dm = H.dmg[best.o.id] || 0; parts.push(best.o.n + ' ' + (dd ? '격파 ' + dd + '부대' + (dm ? ' · ' : '') : '') + (dm ? '준 피해 ' + fmt(dm) : '')); }
+    const dw = H.duels.filter(d => d.side === winner); const dl = H.duels.filter(d => d.side !== winner);
+    if (dw.length) { const d = dw[dw.length - 1]; parts.push('일기토 ' + d.w + ' 승' + (d.res === 'kill' ? ' (전사)' : d.res === 'capture' ? ' (생포)' : d.res === 'draw' ? '' : '')); }
+    else if (dl.length) parts.push('일기토 ' + dl.length + '회 패배');
+    if (!parts.length) parts.push(Math.min(30, B.day) + '일째 결착' + (B.captured.length ? ' · 포로 ' + B.captured.length + '명' : ''));
+    return parts.join(' │ ');
+  }
   function defeat(u, by) {
+    if (by && by.o) hl().def[by.o.id] = (hl().def[by.o.id] || 0) + 1;
     u.alive = false; u.sol = 0;
     if (WPT.includes(u.type)) { const L = B.setup[u.side ? 'def' : 'att'].lost; if (L) L[u.type] = (L[u.type] || 0) + 1; }
     const capP = by ? 0.35 + (S(by.o, 'w') - S(u.o, 'w')) / 200 : 0.25;
@@ -955,16 +1024,16 @@ const Battle = (() => {
     const nf = B.fire.map(r => r.slice());
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.fire[y][x] > 0) {
       nf[y][x] = B.fire[y][x] - 1;
-      if (B.weather === '비') { nf[y][x] = Math.max(0, nf[y][x] - 1); continue; }
+      if (wxf().douse) { nf[y][x] = Math.max(0, nf[y][x] - 1); continue; }
       nb(x, y).forEach(([a, b], k) => {
         const di = DIRS[y & 1].findIndex(([dx, dy]) => x + dx === a && y + dy === b);
-        const p = Math.min(.95, TER[B.map[b][a]].burn * (di === B.wind ? 1.6 + B.ws * 0.35 : 0.35) * (B.weather === '맑음' ? 1.2 : B.weather === '안개' ? 0.8 : 1) * (B.map[b][a] === 'G' && (B.season === '가을' || B.season === '겨울') ? 1.25 : 1));
+        const p = Math.min(.95, TER[B.map[b][a]].burn * (di === B.wind ? 1.6 + B.ws * 0.35 : 0.35) * (wxf().spread || 1) * (B.map[b][a] === 'G' && (B.season === '가을' || B.season === '겨울') ? 1.25 : 1));
         if (!B.fire[b][a] && chance(p)) nf[b][a] = rnd(2, 3);
       });
     }
     B.fire = nf;
     for (const u of B.units) if (u.alive && B.fire[u.y][u.x] > 0) burnUnit(u);
-    newWeather();
+    { const w0 = B.weather; newWeather(); if (B.weather !== w0) wxChanged(w0); }
     if (B.rice[0] <= 0) { log('공격군의 군량이 바닥났다!'); return end(1, '공격군 군량 소진'); }
     if (B.rice[1] <= 0) { log('수비군의 군량이 바닥났다!'); return end(0, '수비군 군량 소진'); }
     if (B.day > 30) return end(1, '30일이 지나 공격군 퇴각');
@@ -986,6 +1055,11 @@ const Battle = (() => {
   async function end(winner, why) {
     if (B.over) return; B.over = true;
     renderSide(); await sleep(400);
+    // 53차: 사람이 참가한 전투의 승패 연출 — 황금빛 띠가 화면을 가로지르며 「승전」「패전」을 새긴다(도트풍 글자, 외부 이미지 없음)
+    if ((B.human[0] || B.human[1]) && !B.setup.watch && !(Main.settings && Main.settings.lowfx)) {
+      const won = !!B.human[winner]; const bn = el('div', { class: 'endbanner ' + (won ? 'won' : 'lost') }, el('span', {}, won ? '승 전' : '패 전'), el('em', {}, Game.fname(B.f[winner]) + '의 승리'), el('small', {}, highlightLine(winner)));
+      document.body.append(bn); setTimeout(() => bn.remove(), 1700); await sleep(1300);
+    }
     Audio8.play(B.human[winner] ? 'win' : (B.human[1 - winner] ? 'lose' : 'win'));
     await UI.msg('전투 종료 — ' + why + '\n' + (winner === 0 ? '공격군 ' : '수비군 ') + Game.fname(B.f[winner]) + '의 승리!', { center: true });
     // 전투 결과표 (원작의 전후 보고 화면): 부대별 출진·잔존 병력과 상태
@@ -1072,5 +1146,5 @@ const Battle = (() => {
     if (!B) return;
     B.sel = null; dirty = true;
   }
-  return { run, _wp: weatherProbs, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
+  return { run, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
 })();

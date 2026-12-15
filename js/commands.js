@@ -19,11 +19,14 @@ const Cmd = (() => {
   }
   const done = o => { o.done = true; o.merit = (o.merit || 0) + 1; };
   const dimin = (cur, max) => Math.max(0.15, 1 - cur / max * 0.7);
-  async function pickCity(title, ids, extra) {
+  // 목적지 예상 날씨 열(51차): 이번 달 전투 날씨 확률과 가장 조심할 악천후의 효과 요약
+  const wxCols = () => [{ k: 'wx', label: '예상 날씨', v: c => { const q = Battle.forecast(c.id); return q.list[0][1] + (q.top === '맑음' ? 0 : 0); }, f: c => Battle.forecast(c.id).text }, { k: 'wxf', label: '조심할 날씨', v: c => { const q = Battle.forecast(c.id); return q.bad ? q.bad.p : 0; }, f: c => { const b = Battle.forecast(c.id).bad; return b ? b.w + ' ' + b.p + '% — ' + b.fx : '악천후 적음'; } }];
+  async function pickCity(title, ids, extra, wx) {
     if (!ids.length) return null;
+    wx = wx === true || (wx === 'auto' && ids.length <= 10); // 53차: 'auto'는 후보가 10곳 이하일 때만 예상 날씨 열을 붙인다(표가 너무 넓어지지 않게)
     MapView.setHighlight(ids);
     const rows = ids.map(id => C(id));
-    const r = await UI.table(title, [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'sol', label: '병사', v: c => Game.citySol(c.id), f: c => fmt(Game.citySol(c.id)) }, { k: 'def', label: '방어', v: c => c.def }, ...(extra || [])], rows, { width: 'min(100%,40em)' });
+    const r = await UI.table(title, [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'sol', label: '병사', v: c => Game.citySol(c.id), f: c => fmt(Game.citySol(c.id)) }, { k: 'def', label: '방어', v: c => c.def }, ...(extra || []), ...(wx ? wxCols() : [])], rows, wx ? { width: 'min(100%,64em)', text: Game.G.month + '월 예상 날씨 — 도시 위도·계절 반영, 실제 전투에서는 이 확률로 정해집니다' } : { width: 'min(100%,40em)' });
     MapView.setHighlight([]);
     return r ? r[0].id : null;
   }
@@ -39,7 +42,7 @@ const Cmd = (() => {
     const c = C(cid), f = c.f;
     const tg = CITIES[cid].adj.filter(j => C(j).f >= 0 && C(j).f !== f && !Game.isAlly(f, C(j).f));
     if (!tg.length) { await msg(CITIES[cid].adj.some(j => C(j).f < 0) ? '인접한 적 도시가 없습니다. 빈 도시는 [이동]으로 점령할 수 있습니다.' : '공격할 수 있는 인접 도시가 없습니다.'); return; }
-    const t = await pickCity('출진할 목표 도시', tg); if (t === null) return;
+    const t = await pickCity('출진할 목표 도시', tg, null, true); if (t === null) return;
     const offs = await pickOff(cid, '출진 무장 선택 (최대 10명, 첫 번째가 총대장)', { multi: true, max: 10, filter: o => o.sol > 0, none: '병사를 거느린 무장이 없습니다.', info: s => '병력 ' + fmt(s.reduce((a, o) => a + o.sol, 0)) + (War.jointPairs(s).length ? ' · 의형제 합동 출진 ' + War.jointPairs(s).slice(0, 2).map(p => p[0].n + '·' + p[1].n).join(', ') + ' (공격 +4%, 수비 +3%)' : '') });
     if (!offs) return;
     if (offs.length >= Game.serving(cid).length && Game.serving(cid).length > 0) { if (!await UI.confirm('모든 무장이 출진하면 ' + CITIES[cid].n + '이(가) 비게 됩니다. 패배하면 도시를 잃습니다. 계속합니까?')) return; }
@@ -75,7 +78,7 @@ const Cmd = (() => {
     const c = C(cid), f = c.f;
     const tg = CITIES[cid].adj.filter(j => C(j).f === f || C(j).f < 0);
     if (!tg.length) { await msg('이동할 수 있는 인접 도시(아군 또는 빈 도시)가 없습니다.'); return; }
-    const t = await pickCity('이동할 도시 (빈 도시는 점령)', tg); if (t === null) return;
+    const t = await pickCity('이동할 도시 (빈 도시는 점령)', tg, null, true); if (t === null) return;
     const offs = await pickOff(cid, '이동할 무장', { multi: true, max: 10 }); if (!offs) return;
     const all = Game.serving(cid);
     if (offs.length >= all.length) { if (!await UI.confirm(CITIES[cid].n + '을(를) 비우고 모두 이동합니까? (도시는 무주지가 됩니다)')) return; }
@@ -153,7 +156,7 @@ const Cmd = (() => {
     const c = C(cid), f = c.f;
     const own = Game.facCities(f).filter(x => x.id !== cid).map(x => x.id);
     if (!own.length) { await msg('수송할 아군 도시가 없습니다.'); return; }
-    const t = pre && pre.to != null && own.includes(pre.to) ? pre.to : await pickCity('수송할 도시', own); if (t === null) return;
+    const t = pre && pre.to != null && own.includes(pre.to) ? pre.to : await pickCity('수송할 도시', own, null, 'auto'); if (t === null) return;
     const o = pre && pre.auto ? (avail(cid).filter(x => x.role !== 'r')[0] || avail(cid)[0]) : await pickOff(cid, '수송 책임자' + (pre ? ' (' + CITIES[cid].n + ' → ' + CITIES[t].n + ')' : '')); if (!o) return false;
     const gold = pre ? 0 : await UI.number('수송할 금', { min: 0, max: c.gold, value: 0, step: 10 }); if (gold === null) return;
     const rice = pre && pre.auto ? Math.min(c.rice, pre.rice) : await UI.number('수송할 쌀', { min: 0, max: c.rice, value: pre && pre.rice ? Math.min(c.rice, Math.max(0, pre.rice)) : 0, step: 100 }); if (rice === null) return;
@@ -285,7 +288,7 @@ const Cmd = (() => {
     const m = { search, recruit, reward, confis, call, fire, appoint, pris, feast, study, mentor, oath, rankm, tacs, heirm };
     if (v) return m[v](cid);
   }
-  // 관직(삼국지5 계통): 전투·명령으로 쌓은 공적이 기준에 닿으면 군주가 관직을 내린다. 병력 상한·능력치가 오르고 충성이 오른다. 컴퓨터도 같은 기준·같은 금액
+  // 관직(후기 시스템): 전투·명령으로 쌓은 공적이 기준에 닿으면 군주가 관직을 내린다. 병력 상한·능력치가 오르고 충성이 오른다. 컴퓨터도 같은 기준·같은 금액
   const rkLine = rk => Game.RANK[rk] + ' — 공적 ' + Game.RANK_MERIT[rk] + ' · 금 ' + Game.RANK_COST[rk] + ' · 병력 상한 +' + Game.RANK_SOL[rk] + ' · 능력치 +' + Game.RANK_ST[rk];
   async function rankm(cid) {
     const c = C(cid), f = c.f, G = Game.G; const ls = () => Game.facOffs(f).filter(o => o.role !== 'r');
@@ -560,26 +563,38 @@ const Cmd = (() => {
     }
   }
   // ===================== 외교 =====================
+  // 동맹 추천(50차): 공동의 적(둘 다 적대 60↑), 국력비(병력+도시×3000, 첩보 없으면 대략값), 우호도(적대 수치가 낮을수록)로 「동맹하면 유리한 상대」를 매긴다
+  function allyRec(f, x) {
+    const G = Game.G, pow = y => (Game.facSeen(f, y) ? Game.facSol(y) : Math.round(Game.facSol(y) / 10000) * 10000) + Game.facCities(y).length * 3000, q = pow(x) / Math.max(1, pow(f)), host = Game.hostile(f, x);
+    const common = G.factions.filter(e => e.alive && e.id !== f && e.id !== x && Game.hostile(f, e.id) >= 60 && Game.hostile(x, e.id) >= 60), adj = Game.facCities(x).some(c => CITIES[c.id].adj.some(j => C(j).f === f));
+    const br = Game.breakRec(x), trust = br ? Math.round(Math.min(30, 16 + 8 * (br.n - 1)) * Math.max(0.35, 1 - Game.trustAge(x) / 240)) : 0;
+    const pts = Math.round(Math.min(2, common.length) * 22 + Math.min(1.6, Math.max(0.4, q)) / 1.6 * 28 + (100 - host) * 0.28 + (adj ? 10 : 0) - (host > 70 ? 15 : 0) - trust - (Game.grudge(x, f) ? 20 : 0));
+    const why = [common.length ? '공동의 적 ' + common.slice(0, 2).map(e => Game.fname(e.id).replace(/군$/, '')).join('·') : null, q >= 1.2 ? '국력 우세(×' + q.toFixed(1) + ')' : q <= 0.6 ? '국력 열세(×' + q.toFixed(1) + ')' : '국력 비슷', host < 30 ? '우호적' : host > 70 ? '적대적' : null, adj ? '국경을 맞댐' : null, br ? '과거 동맹 파기' + (br.n > 1 ? '(' + br.n + '회)' : '') : null, Game.grudge(x, f) ? '상대의 원한' : null].filter(Boolean).join(' · ');
+    return { pts, trust, mark: pts >= 75 ? '◎ 강력 추천' : pts >= 55 ? '○ 유리' : pts >= 38 ? '△ 보통' : '× 불리', why };
+  }
   async function diplomacy(cid) {
     const c = C(cid), f = c.f;
+    const grudgeNote = () => Game.grudgePen(T, f) > 0 ? '\n(상대가 동맹 파기를 원망하고 있어 수락률 −' + Math.round(Game.grudgePen(T, f) * 100) + '%p)' : ''; // 54차
+    const trustNote = () => grudgeNote() + (Game.trustPen(f) > 0 ? '\n(과거 동맹 파기로 신뢰가 낮아 수락률 −' + Math.round(Game.trustPen(f) * 100) + '%p)' : ''); // 53차: 거절 문구에도 이력 영향을 밝힌다
     const v = await UI.menu('외교', [{ label: '동맹', value: 'ally' }, { label: '혼인 동맹', value: 'wed', sub: '금 1000·장기 동맹' }, { label: '공동작전', value: 'joint' }, { label: '원조 요청', value: 'aid', sub: '동맹국에 금·쌀' }, { label: '화친 (선물)', value: 'gift' }, { label: '포로 교환', value: 'swap' }, { label: '항복 권고', value: 'surr' }, { label: '동맹 파기', value: 'break' }, { label: '천자 헌상', value: 'trib', sub: '관직·명성' }, { label: '관계 일람', value: 'rel' }], { cols: 4, text: '관직: ' + Game.TITLES[Game.G.emperorTitle[f] || 0] + ' · 명성 ' + Math.round(Game.G.fame[f] || 0) });
     if (!v) return;
     if (v === 'trib') { await tribute(cid); return; }
     if (v === 'rel') { await relations(f); return; }
     const others = Game.G.factions.filter(x => x.alive && x.id !== f);
     if (!others.length) return;
-    const facRows = others.map(x => ({ f: x.id, n: Game.fname(x.id), cities: Game.facCities(x.id).length, sol: Game.facSol(x.id), host: Game.hostile(f, x.id), ally: Game.isAlly(f, x.id), fm: Math.round(Game.G.fame[x.id] || 0) }));
-    const cols = [{ k: 'n', label: '세력' }, { k: 'cities', label: '도시' }, { k: 'sol', label: '병력', f: r => fmt(r.sol) }, { k: 'host', label: '적대', f: r => Math.round(r.host) }, { k: 'fm', label: '명성(교섭)', f: r => r.fm + ' (' + (Game.fameDip(f, r.f) >= 0 ? '+' : '') + Math.round(Game.fameDip(f, r.f) * 100) + '%)' }, { k: 'ally', label: '관계', f: r => r.ally ? '동맹' : '-' }];
+    const myP = Game.facSol(f) + Game.facCities(f).length * 3000, facRows = others.map(x => ({ f: x.id, n: Game.fname(x.id), cities: Game.facCities(x.id).length, seen: Game.facSeen(f, x.id), sol: Game.facSeen(f, x.id) ? Game.facSol(x.id) : Math.round(Game.facSol(x.id) / 10000) * 10000, host: Game.hostile(f, x.id), ally: Game.isAlly(f, x.id), fm: Math.round(Game.G.fame[x.id] || 0) }));
+    const cols = [{ k: 'n', label: '세력' }, { k: 'cities', label: '도시' }, { k: 'sol', label: '병력', f: r => r.seen ? fmt(r.sol) : Game.approxN(r.sol) }, { k: 'pw', label: '아군 대비', v: r => r.sol + r.cities * 3000, f: r => { const q = (r.sol + r.cities * 3000) / Math.max(1, myP); return (r.seen ? '' : '약 ') + '×' + q.toFixed(1); } }, { k: 'host', label: '적대', f: r => Math.round(r.host) }, { k: 'fm', label: '명성(교섭)', f: r => r.fm + ' (' + (Game.fameDip(f, r.f) >= 0 ? '+' : '') + Math.round(Game.fameDip(f, r.f) * 100) + '%)' }, { k: 'ally', label: '관계', f: r => r.ally ? '동맹' : '-' }];
     const filt = { aid: r => r.ally, wed: r => !(Game.G.wed || {})[Math.min(f, r.f) + '-' + Math.max(f, r.f)], ally: r => !r.ally, joint: r => r.ally, break: r => r.ally, swap: r => Game.G.offs.some(o => o.st === 'captive' && o.by === r.f && o.f === f) };
-    const rows = facRows.filter(filt[v] || (() => true));
+    const rows = facRows.filter(filt[v] || (() => true)), rec = v === 'ally' || v === 'wed';
+    if (rec) { rows.forEach(r => Object.assign(r, allyRec(f, r.f))); rows.sort((a, b) => b.pts - a.pts); cols.push({ k: 'pts', label: '추천', v: r => r.pts, f: r => r.mark }, { k: 'why', label: '근거' }); }
     if (!rows.length) { await msg(v === 'joint' || v === 'break' || v === 'aid' ? '동맹 세력이 없습니다.' : v === 'swap' ? '상대에게 잡힌 아군 포로가 없습니다.' : '대상이 없습니다.'); return; }
-    const t = await UI.table('대상 세력', cols, rows); if (!t) return; const T = t[0].f, TR = ruler(T);
-    if (v === 'break') { if (!await UI.confirm(Game.fname(T) + '과(와)의 동맹을 파기합니까? (신의를 잃습니다)')) return; Game.setAlly(f, T, 0); Game.addHost(f, T, 35); for (const x of Game.facOffs(f)) if (x.giri > 80) x.loy = Math.max(0, x.loy - 3); MapView.redraw(); await msg('동맹을 파기했습니다.'); return; }
+    const t = await UI.table('대상 세력' + (rec ? ' — 동맹하면 유리한 상대 순' : ''), cols, rows, rec ? { width: 'min(100%,62em)', text: '추천 근거: 공동의 적 · 국력비 · 우호도 · 신뢰 이력(과거 동맹 파기는 감점) (머리글 탭: 정렬)'+(Game.trustPen(f)>0?' — 우리가 동맹을 깬 이력이 있어 수락률 −'+Math.round(Game.trustPen(f)*100)+'%p (동맹·혼인 동맹·공동작전·원조에 적용)':'')+'' } : {}); if (!t) return; const T = t[0].f, TR = ruler(T);
+    if (v === 'break') { if (!await UI.confirm(Game.fname(T) + '과(와)의 동맹을 파기합니까? (신의를 잃습니다)')) return; Game.breakAlly(f, T); Game.addHost(f, T, 35); for (const x of Game.facOffs(f)) if (x.giri > 80) x.loy = Math.max(0, x.loy - 3); MapView.redraw(); await msg('동맹을 파기했습니다.'); return; }
     const env = await pickOff(cid, '사자로 보낼 무장', { cols: ['n', 'c', 'i', 'sk'] }); if (!env) return;
     const myPow = Game.facSol(f) + Game.facCities(f).length * 3000, thPow = Game.facSol(T) + Game.facCities(T).length * 3000;
     if (v === 'aid') {
       const rich = Game.facCities(T).sort((a, b) => b.gold - a.gold)[0];
-      const pa = clamp(0.3 + S(env, 'c') / 200 - Game.hostile(f, T) / 200 + (rich && rich.gold > 2000 ? 0.15 : -0.2), 0.05, 0.9);
+      const pa = clamp(0.3 + S(env, 'c') / 200 - Game.hostile(f, T) / 200 + (rich && rich.gold > 2000 ? 0.15 : -0.2) - Game.trustPen(f) - Game.grudgePen(T, f), 0.05, 0.9);
       await advise(cid, pa); done(env);
       if (!rich || !chance(pa)) { Audio8.sfx('err'); await UI.msg(TR.n + josa(TR.n, '은/는').slice(TR.n.length) + ' "우리도 여유가 없소" 하며 원조를 거절했습니다.', { o: TR }); return; }
       const g = Math.min(1000, Math.floor(rich.gold * 0.2)), rc = Math.min(10000, Math.floor(rich.rice * 0.15));
@@ -588,9 +603,9 @@ const Cmd = (() => {
     }
     if (v === 'wed') {
       if (c.gold < 1000) { await msg('혼인 동맹에는 예물로 금 1000이 필요합니다.'); return; }
-      const h = Game.hostile(f, T); const pw = clamp(0.25 + S(env, 'c') / 250 + (thPow > myPow ? -0.1 : 0.15) - h / 150 + Game.fameDip(f, T) + (Game.isAlly(f, T) ? 0.2 : 0) + ((Game.G.emperorTitle[f] || 0) - (Game.G.emperorTitle[T] || 0)) * 0.03, 0.03, 0.85);
+      const h = Game.hostile(f, T); const pw = clamp(0.25 + S(env, 'c') / 250 + (thPow > myPow ? -0.1 : 0.15) - h / 150 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) + (Game.isAlly(f, T) ? 0.2 : 0) + ((Game.G.emperorTitle[f] || 0) - (Game.G.emperorTitle[T] || 0)) * 0.03, 0.03, 0.85);
       await advise(cid, pw); c.gold -= 1000; done(env);
-      if (!chance(pw)) { Game.addHost(f, T, 5); Audio8.sfx('err'); await UI.msg(TR.n + josa(TR.n, '은/는').slice(TR.n.length) + ' 혼담을 정중히 거절했습니다. (예물은 돌려받지 못했습니다)', { o: TR }); return; }
+      if (!chance(pw)) { Game.addHost(f, T, 5); Audio8.sfx('err'); await UI.msg(TR.n + josa(TR.n, '은/는').slice(TR.n.length) + ' 혼담을 정중히 거절했습니다. (예물은 돌려받지 못했습니다)' + trustNote(), { o: TR }); return; }
       Game.G.wed = Game.G.wed || {}; Game.G.wed[Math.min(f, T) + '-' + Math.max(f, T)] = Game.G.turnCount;
       Game.setAlly(f, T, 48); Game.addHost(f, T, -60); Game.G.fame[f] = (Game.G.fame[f] || 0) + 5;
       Audio8.sfx('fanfare'); await UI.msg('양가의 혼례가 성대하게 치러졌습니다!\n' + Game.fname(f) + '과(와) ' + Game.fname(T) + '이(가) 혼인으로 맺어져 4년간 동맹을 맺습니다. (적대 크게 감소, 명성 +5)', { img: 'marriage', o: TR }); MapView.redraw(); return;
@@ -601,15 +616,15 @@ const Cmd = (() => {
       Audio8.sfx('coin'); await UI.msg(Game.fname(T) + '과의 적대심이 ' + d + ' 줄었습니다.', { o: TR }); return;
     }
     let p = 0, gift = 0;
-    if (v === 'ally') { gift = await UI.number('함께 보낼 선물 (금)', { min: 0, max: c.gold, value: Math.min(c.gold, 200), step: 10 }); if (gift === null) return; p = clamp((100 - Game.hostile(f, T)) / 100 * 0.6 + (S(env, 'c') - 50) / 150 + gift / 3000 + Game.fameDip(f, T) - (TR.amb > 80 && myPow < thPow ? .2 : 0), 0.02, 0.95); }
+    if (v === 'ally') { gift = await UI.number('함께 보낼 선물 (금)', { min: 0, max: c.gold, value: Math.min(c.gold, 200), step: 10 }); if (gift === null) return; p = clamp((100 - Game.hostile(f, T)) / 100 * 0.6 + (S(env, 'c') - 50) / 150 + gift / 3000 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f) - (TR.amb > 80 && myPow < thPow ? .2 : 0), 0.02, 0.95); }
     if (v === 'joint') {
       const tg = [...new Set(Game.facCities(T).flatMap(x => CITIES[x.id].adj))].filter(j => C(j).f >= 0 && C(j).f !== f && C(j).f !== T);
       if (!tg.length) { await msg('동맹국 인근에 공격 목표가 없습니다.'); return; }
-      const tc = await pickCity('공동작전 목표', tg); if (tc === null) return;
-      p = clamp((Game.hasSk(env, '외교') ? .12 : 0) + 0.5 + (S(env, 'c') - 50) / 120 - Game.hostile(f, T) / 200 + Game.fameDip(f, T), 0.1, 0.9);
+      const tc = await pickCity('공동작전 목표', tg, null, 'auto'); if (tc === null) return;
+      p = clamp((Game.hasSk(env, '외교') ? .12 : 0) + 0.5 + (S(env, 'c') - 50) / 120 - Game.hostile(f, T) / 200 + Game.fameDip(f, T) - Game.trustPen(f) - Game.grudgePen(T, f), 0.1, 0.9);
       await advise(cid, p); done(env);
       if (await ask(T, Game.fname(f) + '이(가) ' + CITIES[tc].n + ' 공동 공격을 요청합니다. 응하시겠습니까?', p)) { Game.G.joint.push({ f: T, target: tc, until: Game.G.turnCount + 2 }); Audio8.sfx('ok'); await UI.msg('좋소. 함께 ' + CITIES[tc].n + '을(를) 칩시다.', { o: TR }); }
-      else await UI.msg('지금은 어렵소.', { o: TR });
+      else await UI.msg('지금은 어렵소.' + trustNote(), { o: TR });
       return;
     }
     if (v === 'swap') {
@@ -640,7 +655,7 @@ const Cmd = (() => {
     await advise(cid, p); done(env);
     if (await ask(T, Game.fname(f) + '이(가) 동맹을 청합니다' + (gift ? ' (선물 금 ' + gift + ')' : '') + '. 받아들이시겠습니까?', p)) {
       c.gold -= gift; Game.setAlly(f, T, 36); Game.addHost(f, T, -20); Audio8.sfx('fanfare'); await UI.msg(Game.fname(T) + '과(와) 동맹이 성립했습니다.\n「좋소. 귀국과 동맹을 맺겠소. (3년)」', { o: TR, img: 'alliance' });
-    } else { c.gold -= Math.floor(gift / 2); await UI.msg('동맹은 생각이 없소.', { o: TR }); }
+    } else { c.gold -= Math.floor(gift / 2); await UI.msg('동맹은 생각이 없소.' + trustNote(), { o: TR }); }
   }
   // 천자에게 금·쌀을 헌상하여 명성과 관직을 얻는다
   const FAME_T = [0, 8, 20, 36, 56, 80, 110, 150, 999];
@@ -663,7 +678,9 @@ const Cmd = (() => {
     await UI.table('외교 관계', [{ k: 'n', label: '세력' }, { k: 't', label: '관직' }, { k: 'r', label: '관계' }, { k: 'h', label: '적대' }, { k: 'j', label: '공동작전' }],
       G.factions.filter(x => x.alive && x.id !== f).map(x => { const k = Math.min(f, x.id) + '-' + Math.max(f, x.id); return { n: Game.fname(x.id), t: Game.TITLES[G.emperorTitle[x.id] || 0], r: Game.isAlly(f, x.id) ? '동맹 (' + G.ally[k] + '개월)' : Game.hostile(f, x.id) >= 70 ? '적대' : '중립', h: Math.round(Game.hostile(f, x.id)), j: G.joint.filter(j => j.f === x.id && j.until >= G.turnCount).map(j => CITIES[j.target].n).join(',') || '-' }; }), { view: () => { } });
   }
+  let lastP = null; // 시험용: 마지막 교섭의 수락률
   async function ask(T, text, p, hard) { // 상대가 인간이면 직접 묻기
+    lastP = p;
     if (Game.F(T).human) return UI.confirm('[' + Game.fname(T) + ' 플레이어에게]\n' + text, { o: ruler(T) });
     return chance(p);
   }
@@ -684,7 +701,7 @@ const Cmd = (() => {
     const near = new Set(); for (const j of CITIES[cid].adj) { near.add(j); for (const k of CITIES[j].adj) near.add(k); }
     const tgs = [...near].filter(j => C(j).f >= 0 && C(j).f !== f && !Game.isAlly(f, C(j).f));
     if (!tgs.length) { await msg('계략을 걸 수 있는 적 도시가 근처(2칸 이내)에 없습니다.'); return; }
-    const t = await pickCity('계략 대상 도시', tgs); if (t === null) return;
+    const t = await pickCity('계략 대상 도시', tgs, null, 'auto'); if (t === null) return;
     const T = C(t), tf = T.f;
     const o = await pickOff(cid, '계략을 실행할 무장', { cols: ['n', 'i', 'c', 'w', 'sk'] }); if (!o) return;
     const defI = Math.max(30, ...Game.serving(t).map(x => S(x, 'i')));
@@ -772,11 +789,11 @@ const Cmd = (() => {
     if (v === 'rank') { await ranking(f); return; }
     if (v === 'hist') { const H = (Game.G.hist || []).slice().reverse(); if (!H.length) { await msg('아직 기록된 사건이 없습니다.'); return; }
       const r = await UI.table('연표 (탭하면 그림 보기)', [{ k: 'd', label: '날짜', f: h => h.y + '년 ' + (h.m || 1) + '월' }, { k: 't', label: '사건', f: h => h.t }], H, { banner: 'seasons', thumb: h => h.img ? el('img', { class: 'thm ev', alt: '', src: 'assets/img/' + h.img + '.png' }) : el('img', { class: 'thm cas', alt: '', src: UI.itemIcon('서적') }) }); if (r) await UI.msg(r[0].y + '년 ' + r[0].m + '월\n' + r[0].t, { img: r[0].img, noHist: true }); return; }
-    if (v === 'city') { const r = await UI.table('도시 일람 (탭하여 상세)', [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'gold', label: '금', v: c => Game.known(f, c.id) ? c.gold : -1, f: c => Game.hide(f, c.id, fmt(c.gold)) }, { k: 'rice', label: '쌀', v: c => Game.known(f, c.id) ? c.rice : -1, f: c => Game.hide(f, c.id, fmt(c.rice)) }, { k: 'pop', label: '인구', v: c => c.pop, f: c => fmt(c.pop / 10000) + '만' }, { k: 'sol', label: '병사', v: c => Game.known(f, c.id) ? Game.citySol(c.id) : -1, f: c => Game.hide(f, c.id, Game.citySol(c.id), x => fmt(Math.round(x / 1000) * 1000)) }, { k: 'loy', label: '민충', v: c => Game.known(f, c.id) ? c.loy : -1, f: c => Game.hide(f, c.id, c.loy) }], Game.G.cities, { width: 'min(100%,56em)', thumb: c => el('img', { class: 'thm cas', alt: '', src: UI.castleIcon(c.f >= 0 ? Game.factionColor(c.f) : '#777', c.pop >= 140000 ? 2 : c.pop >= 60000 ? 1 : 0) }) }); if (r) await cityDetail(r[0].id); }
+    if (v === 'city') { const r = await UI.table('도시 일람 (탭하여 상세)', [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'gold', label: '금', v: c => Game.known(f, c.id) ? c.gold : -1, f: c => Game.hide(f, c.id, fmt(c.gold)) }, { k: 'rice', label: '쌀', v: c => Game.known(f, c.id) ? c.rice : -1, f: c => Game.hide(f, c.id, fmt(c.rice)) }, { k: 'pop', label: '인구', v: c => c.pop, f: c => fmt(c.pop / 10000) + '만' }, { k: 'sol', label: '병사', v: c => Game.known(f, c.id) ? Game.citySol(c.id) : Game.near(f, c.id) ? Math.round(Game.citySol(c.id) / 1000) * 1000 : -1, f: c => Game.hide(f, c.id, Game.citySol(c.id), x => fmt(Math.round(x / 1000) * 1000)) }, { k: 'loy', label: '민충', v: c => Game.known(f, c.id) ? c.loy : -1, f: c => Game.hide(f, c.id, c.loy) }], Game.G.cities, { width: 'min(100%,56em)', thumb: c => el('img', { class: 'thm cas', alt: '', src: UI.castleIcon(c.f >= 0 ? Game.factionColor(c.f) : '#777', c.pop >= 140000 ? 2 : c.pop >= 60000 ? 1 : 0) }) }); if (r) await cityDetail(r[0].id); }
     if (v === 'mine') await offList(Game.facOffs(f), '아군 무장', ['n', 'role', 'city', 'age', 'w', 'i', 'c', 'l', 'v', 'loy', 'sol', 'tr', 'arms', 'item']);
     if (v === 'theirs') { const cols = Game.offCols(['n', 'fac', 'city', 'age', 'w', 'i', 'c', 'l', 'v', 'loy', 'sol']); await UI.table('타국 무장 (탭하여 상세)', cols, Game.G.offs.filter(o => o.st === 'serve' && o.f !== f), { view: o => { offDetail(o); }, okLabel: '닫기', width: 'min(100%,60em)' }); }
     if (v === 'free') await offList(Game.G.offs.filter(o => o.st === 'free' || o.st === 'captive'), '재야·포로 무장', ['n', 'fac', 'city', 'age', 'w', 'i', 'c'], 'recruit');
-    if (v === 'fac') await UI.table('세력 일람', [{ k: 'n', label: '세력' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', v: r => Game.facSeen(f, r.fid) ? r.sol : Math.round(r.sol / 10000) * 10000, f: r => Game.facSeen(f, r.fid) ? fmt(r.sol) : Game.approxN(r.sol) }, { k: 'gold', label: '금', v: r => Game.facSeen(f, r.fid) ? r.gold : Math.round(r.gold / 10000) * 10000, f: r => Game.facSeen(f, r.fid) ? fmt(r.gold) : Game.approxN(r.gold) }, { k: 'rel', label: '관계' }], Game.G.factions.filter(x => x.alive).map(x => ({ fid: x.id, ruler: x.ruler, n: Game.fname(x.id) + (x.human ? ' (P)' : ''), cities: Game.facCities(x.id).length, offs: Game.facOffs(x.id).length, sol: Game.facSol(x.id), gold: Game.facCities(x.id).reduce((s, c) => s + c.gold, 0), rel: x.id === f ? '자국' : Game.isAlly(f, x.id) ? '동맹' : '적대 ' + Math.round(Game.hostile(f, x.id)) })), { view: () => { }, thumb: r => UI.bannerImg(Game.factionColor(r.fid), Game.portrait(Game.O(r.ruler))) });
+    if (v === 'fac') await UI.table('세력 일람', [{ k: 'n', label: '세력' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', v: r => Game.facSeen(f, r.fid) ? r.sol : Math.round(r.sol / 10000) * 10000, f: r => Game.facSeen(f, r.fid) ? fmt(r.sol) : Game.approxN(r.sol) }, { k: 'gold', label: '금', v: r => Game.facSeen(f, r.fid) ? r.gold : Math.round(r.gold / 10000) * 10000, f: r => Game.facSeen(f, r.fid) ? fmt(r.gold) : Game.approxN(r.gold) }, { k: 'rel', label: '관계' }, { k: 'trust', label: '신의' }, { k: 'gr', label: '원한' }], Game.G.factions.filter(x => x.alive).map(x => ({ gr: Game.grudgeText(x.id, f) ? '상대의 ' + Game.grudgeText(x.id, f) : Game.grudgeText(f, x.id) ? '우리의 ' + Game.grudgeText(f, x.id) : '-', trust: Game.trustText(x.id) || '-', fid: x.id, ruler: x.ruler, n: Game.fname(x.id) + (x.human ? ' (P)' : ''), cities: Game.facCities(x.id).length, offs: Game.facOffs(x.id).length, sol: Game.facSol(x.id), gold: Game.facCities(x.id).reduce((s, c) => s + c.gold, 0), rel: x.id === f ? '자국' : Game.isAlly(f, x.id) ? '동맹' : '적대 ' + Math.round(Game.hostile(f, x.id)) })), { view: () => { }, thumb: r => UI.bannerImg(Game.factionColor(r.fid), Game.portrait(Game.O(r.ruler))) });
     if (v === 'items') await UI.table('보물 일람', [{ k: 'n', label: '보물' }, { k: 'k', label: '종류' }, { k: 'b', label: '효과' }, { k: 'w', label: '소유' }], Game.G.items.map(it => ({ n: ITEMS[it.id].n, k: ITEMS[it.id].k, b: Object.entries(ITEMS[it.id].b).map(([k, v]) => ({ w: '무력', i: '지력', c: '매력', l: '육전', v: '수전' })[k] + '+' + v).join(' '), w: it.owner >= 0 ? O(it.owner).n : it.fac !== undefined ? Game.fname(it.fac) + ' 국고' : '행방불명' })), { view: () => { }, banner: 'emperor', thumb: r => el('img', { class: 'thm cas', alt: '', src: UI.itemIcon(r.k) }) });
   }
   // 군사 건의: 군사(없으면 지력이 가장 높은 무장)가 현재 형세를 보고 시급한 일을 짚어 준다
@@ -812,19 +829,19 @@ const Cmd = (() => {
   // 천하 형세: 세력별 도시·병력·장수 비율을 막대로 비교
   async function balance(f) {
     const G = Game.G, al = G.factions.filter(x => x.alive), totC = G.cities.length;
-    const rows = al.map(x => ({ fid: x.id, n: Game.fname(x.id) + (x.human ? ' (P)' : ''), c: Game.facCities(x.id).length, o: Game.facOffs(x.id).length, sol: Game.facSol(x.id) })).sort((a, b) => b.c - a.c || b.sol - a.sol);
+    const rows = al.map(x => { const seen = Game.facSeen(f, x.id), o = Game.facOffs(x.id).length, sol = Game.facSol(x.id); return { fid: x.id, n: Game.fname(x.id) + (x.human ? ' (P)' : ''), c: Game.facCities(x.id).length, seen, o: seen ? o : Math.max(5, Math.round(o / 5) * 5), oReal: o, sol: seen ? sol : Math.round(sol / 10000) * 10000 }; }).sort((a, b) => b.c - a.c || b.sol - a.sol); // 첩보가 없는 세력의 병력·장수는 대략값(49차)
     const maxS = Math.max(1, ...rows.map(r => r.sol)), maxC = Math.max(1, ...rows.map(r => r.c));
     const bar = (v, m) => '▮'.repeat(Math.max(v > 0 ? 1 : 0, Math.round(v / m * 12))) + '▯'.repeat(12 - Math.max(v > 0 ? 1 : 0, Math.round(v / m * 12)));
     const rel = r => r.fid === f ? '아군' : Game.isAlly(f, r.fid) ? '동맹' : Game.hostile(f, r.fid) > 70 ? '적대' : '-';
     await UI.msg('천하의 형세를 한눈에 살펴봅니다.', { img: 'seasons', auto: 1200 });
-    await UI.table('천하 형세 (도시 ' + totC + '곳 중 중립 ' + G.cities.filter(c => c.f < 0).length + '곳)', [{ k: 'n', label: '세력' }, { k: 'cb', label: '도시', f: r => r.c + ' ' + bar(r.c, maxC), v: r => r.c }, { k: 'sb', label: '병력', f: r => bar(r.sol, maxS), v: r => r.sol }, { k: 'o', label: '장수' }, { k: 'rel', label: '관계', f: rel }], rows, { banner: 'ranking', view: () => { }, okLabel: '닫기' });
+    await UI.table('천하 형세 (도시 ' + totC + '곳 중 중립 ' + G.cities.filter(c => c.f < 0).length + '곳)', [{ k: 'n', label: '세력' }, { k: 'cb', label: '도시', f: r => r.c + ' ' + bar(r.c, maxC), v: r => r.c }, { k: 'sb', label: '병력', f: r => bar(r.sol, maxS), v: r => r.sol }, { k: 'o', label: '장수', f: r => r.seen ? r.o : '약 ' + r.o }, { k: 'rel', label: '관계', f: rel }], rows, { banner: 'ranking', view: () => { }, okLabel: '닫기' });
   }
   async function ranking(f) {
     const G = Game.G;
-    const rows = G.factions.filter(x => x.alive).map(x => { const ru = O(x.ruler); const cs = Game.facCities(x.id); const sol = Game.facSol(x.id), gold = cs.reduce((s, c) => s + c.gold, 0), fame = Math.round(G.fame[x.id] || 0); return { f: x.id, n: ru.n + (x.human ? ' (P)' : ''), t: Game.TITLES[G.emperorTitle[x.id] || 0], cities: cs.length, offs: Game.facOffs(x.id).length, sol, gold, fame, age: Game.age(ru), score: Math.round(cs.length * 120 + sol / 80 + gold / 60 + fame * 6 + Game.facOffs(x.id).length * 15 + (G.emperorTitle[x.id] || 0) * 40) }; }).sort((a, b) => b.score - a.score);
+    const rows = G.factions.filter(x => x.alive).map(x => { const ru = O(x.ruler); const cs = Game.facCities(x.id); const sol = Game.facSol(x.id), gold = cs.reduce((s, c) => s + c.gold, 0), fame = Math.round(G.fame[x.id] || 0); return { trust: Game.trustText(x.id) || '-', f: x.id, n: ru.n + (x.human ? ' (P)' : ''), t: Game.TITLES[G.emperorTitle[x.id] || 0], cities: cs.length, offs: Game.facOffs(x.id).length, sol, gold, fame, age: Game.age(ru), score: Math.round(cs.length * 120 + sol / 80 + gold / 60 + fame * 6 + Game.facOffs(x.id).length * 15 + (G.emperorTitle[x.id] || 0) * 40) }; }).sort((a, b) => b.score - a.score);
     rows.forEach((r, i) => r.rank = i + 1);
     await UI.msg('천하의 형세를 살펴봅니다.', { img: 'ranking', auto: 1400 });
-    await UI.table('군주 순위', [{ k: 'rank', label: '순위' }, { k: 'n', label: '군주' }, { k: 'age', label: '나이' }, { k: 't', label: '관직' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', v: r => Game.facSeen(f, r.f) ? r.sol : Math.round(r.sol / 10000) * 10000, f: r => Game.facSeen(f, r.f) ? fmt(r.sol) : Game.approxN(r.sol) }, { k: 'fame', label: '명성' }, { k: 'score', label: '국력', v: r => Game.facSeen(f, r.f) ? r.score : Math.round(r.score / 100) * 100, f: r => Game.facSeen(f, r.f) ? r.score : '약 ' + fmt(Math.round(r.score / 100) * 100) }], rows, { view: () => { }, width: 'min(100%,58em)' });
+    await UI.table('군주 순위', [{ k: 'rank', label: '순위' }, { k: 'n', label: '군주' }, { k: 'age', label: '나이' }, { k: 't', label: '관직' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', v: r => Game.facSeen(f, r.f) ? r.sol : Math.round(r.sol / 10000) * 10000, f: r => Game.facSeen(f, r.f) ? fmt(r.sol) : Game.approxN(r.sol) }, { k: 'fame', label: '명성' }, { k: 'trust', label: '신의' }, { k: 'score', label: '국력', v: r => Game.facSeen(f, r.f) ? r.score : Math.round(r.score / 100) * 100, f: r => Game.facSeen(f, r.f) ? r.score : '약 ' + fmt(Math.round(r.score / 100) * 100) }], rows, { view: () => { }, width: 'min(100%,58em)' });
   }
   const OFF_FILTERS = [{ label: '전체', fn: () => true }, { label: '무관', fn: o => Game.offSeen(o) && S(o, 'w') >= S(o, 'i') }, { label: '문관', fn: o => Game.offSeen(o) && S(o, 'i') > S(o, 'w') }, { label: '행동 가능', fn: o => o.st === 'serve' && !o.done }, { label: '충성<70', fn: o => o.st === 'serve' && o.role !== 'r' && o.loy < 70 }, { label: '무력 80+', fn: o => S(o, 'w') >= 80 }, { label: '지력 80+', fn: o => S(o, 'i') >= 80 }];
   async function offList(list, title, cols, banner) { await UI.table(title + ' (머리글 탭: 정렬 · 행 탭: 상세)', Game.offCols(cols), list, { banner, view: o => { offDetail(o); }, okLabel: '닫기', width: 'min(100%,60em)', filters: list.length > 8 ? OFF_FILTERS : null }); }
@@ -855,6 +872,7 @@ const Cmd = (() => {
       if (mk) { add('인물평', '? (첩보 또는 밀정이 필요합니다)'); add('전적', '?'); add('성장', '?'); } else { const pf = Game.officerProfile(o); if (pf) add('인물평', pf); const rc = Game.officerRecord(o); if (rc) kv.append(el('b', {}, '전적'), el('span', { style: 'font-size:.9em;white-space:pre-line' }, rc)); if (o.st !== 'unborn') kv.append(el('b', {}, '성장'), growthChart(o)); }
       add('무력', mk ? '?' : S(o, 'w')); add('지력', mk ? '?' : S(o, 'i')); add('매력', mk ? '?' : S(o, 'c')); add('육전', mk ? '?' : S(o, 'l')); add('수전', mk ? '?' : S(o, 'v')); const vf = Game.viewF(), kn = o.st !== 'serve' || o.city < 0 || Game.known(vf, o.city);
       if (o.st === 'serve' && o.d - Game.G.year <= 3) add('천수', o.d - Game.G.year > 0 ? '약 ' + (o.d - Game.G.year) + '년 (노쇠)' : '다했음 — 언제든 쓰러질 수 있음'); if (o.role !== 'r') add('관직', o.rk ? Game.RANK[o.rk] + ' (병력 상한 +' + Game.RANK_SOL[o.rk] + ' · 능력치 +' + Game.RANK_ST[o.rk] + ')' : '없음'); add('공적', o.merit || 0); add('전법', Game.tac(o).length ? Game.tac(o).map(k => k + (Game.tacLv(o, k) ? ' Lv' + Game.tacLv(o, k) : '')).join(' · ') : '없음'); if (o.role === 'r' && Game.heirOk(o.f)) add('후계자', O(Game.F(o.f).heir).n); if (o.role === 'r' && o.f >= 0) add('칭호', Game.fameTitle(o.f) + ' (명성 ' + ((Game.G.fame || {})[o.f] || 0) + ')'); add('특기', Game.sk(o).length ? Game.sk(o).join(' · ') : '없음'); add('건강', o.ill ? '병중 (' + o.ill + '개월)' : '양호'); add('가족', (o.sp ? '혼인' : '미혼') + (o.kids ? ' · 자녀 ' + o.kids : '')); add('충성', o.role === 'r' ? '-' : kn ? o.loy : '?');
+      if (o.role === 'r' && o.f >= 0 && Game.trustText(o.f)) add('신의', Game.trustText(o.f) + (Game.F(o.f).human ? ' — 동맹 교섭의 수락률이 낮아집니다' : ' — 동맹 추천에서 감점됩니다'));
       add('병사', kn ? fmt(o.sol) : '?'); add('훈련', o.tr); add('무장도', o.arms); add('소속', Game.fname(o.f)); add('소재', o.city >= 0 ? CITIES[o.city].n : '-'); add('보물', o.item >= 0 ? ITEMS[o.item].n : '없음'); add('상성', o.f >= 0 && Game.F(o.f) ? (o.role === 'r' ? '-' : '주군과 ' + Game.affText(o, O(Game.F(o.f).ruler)) + (Game.kin(o) ? ' (혈족·충성 고정)' : '')) : (Game.viewF() >= 0 ? '우리 주군과 ' + Game.affText(o, O(Game.F(Game.viewF()).ruler)) : '-')); 
       { const og = (Game.G.oaths || []).find(g => g.includes(o.id)); if (og && og.length > 1) add('의형제', og.filter(i => i !== o.id).map(i => O(i).n).join(', ')); }
       { const tc = o.mentor >= 0 && O(o.mentor) && O(o.mentor).st === 'serve' ? O(o.mentor) : null, ss = Game.G.offs.filter(x => x.mentor === o.id && x.st === 'serve'); if (tc) add('스승', tc.n + (tc.city === o.city ? '' : ' (다른 도시 · 성장 중단)')); if (ss.length) add('제자', ss.map(x => x.n + (x.city === o.city ? '' : '(타 도시)')).join(', ')); }
@@ -953,5 +971,5 @@ const Cmd = (() => {
     UI.toast('위임 설정: ' + r.length + '개 도시 · ' + ({ bal: '균형', dom: '내정 중시', mil: '군비 중시', def: '방어 전념' })[pol] + (Object.keys(dgx).some(k => dgx[k]) ? ' · 세부 지시 ' + Object.keys(dgx).filter(k => dgx[k]).length + '개' : '')); Main.refresh(cid);
     if (C(cid).deleg) { await msg('이 도시는 이제 태수가 통치합니다.'); Main.endTurn(); }
   }
-  return { corpsOrders, bulkShip, offCompare, heirLost, wpIcon, tryRecruit, military, domestic, personnel, diplomacy, scheme, merchant, info, delegate, offDetail, cityDetail, handlePrisoner, monthlyAdvice, lifeWarn, heirm, rankm, join, absorb, war, move, draft, train, dist, trans, drill, price, search, recruit, reward, appoint, ricePrice };
+  return { get _lastP() { return lastP; }, corpsOrders, allyRec, bulkShip, offCompare, heirLost, wpIcon, tryRecruit, military, domestic, personnel, diplomacy, scheme, merchant, info, delegate, offDetail, cityDetail, handlePrisoner, monthlyAdvice, lifeWarn, heirm, rankm, join, absorb, war, move, draft, train, dist, trans, drill, price, search, recruit, reward, appoint, ricePrice };
 })();

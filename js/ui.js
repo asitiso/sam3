@@ -237,7 +237,7 @@ const UI = (() => {
       upd();
     });
   }
-  function toast(t) { const d = el('div', { class: 'toast' }, fixJosa(t).replace(/⚠️?/g, '※')); document.body.append(d); setTimeout(() => d.remove(), t.length > 40 ? 4200 : 2300); }
+  function toast(t, ms) { const d = el('div', { class: 'toast' }, fixJosa(t).replace(/⚠️?/g, '※')); if (ms) { d.style.animationDuration = ms / 1000 + 's'; } if (t.includes('\n')) d.style.setProperty('white-space', 'pre-line', 'important'); const n = document.querySelectorAll('.toast').length; if (n) d.style.top = 'calc(18% + ' + Math.min(n, 3) * 4.2 + 'em)'; /* 53차: 알림이 겹치면 아래로 비켜 쌓는다 */ document.body.append(d); setTimeout(() => d.remove(), ms || (t.length > 40 ? 4200 : 2300)); }
   function custom(content, opts = {}) { return open(content, opts); }
   return { dlog, dismissTop, longPress, ghost, open, closeAll, msg, confirm, menu, table, number, toast, custom, btn, portraitImg, rankIcon, advice, castleIcon, itemIcon, bannerImg, set msgSpeed(v) { msgSpeed = v; }, get stack() { return stack; } };
 })();
