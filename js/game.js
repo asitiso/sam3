@@ -763,6 +763,16 @@ const History = (() => {
     const G = Game.G; const O = Game.O;
     const byName = n => G.offs.find(o => o.n === n);
     const H = G.humans.length > 0;
+    // 55차: 원한의 보복 선전포고 — 플레이어에게 동맹을 파기당한 컴퓨터 세력이 국력이 받쳐 주면 한 번 선전을 포고한다(원한 기록마다 최대 1회, 매달 30%)
+    if (H && G.grudge) for (const h of G.humans) for (const vs of Object.keys(G.grudge)) {
+      const v = +vs, r = G.grudge[vs] && G.grudge[vs][h]; if (!r || r.declared || r.until < G.turnCount || G.turnCount - r.t < 3) continue;
+      if (!Game.F(v) || !Game.F(v).alive || Game.F(v).human) continue;
+      const cv = Game.facCities(v), ch = Game.facCities(h); if (cv.length < 3 || !ch.length || !cv.some(c => CITIES[c.id].adj.some(j => Game.C(j).f === h))) continue;
+      if (Game.facSol(v) < Game.facSol(h) * 0.7 || !chance(0.3)) continue;
+      r.declared = G.turnCount; const wasAlly = Game.isAlly(v, h); if (wasAlly) Game.setAlly(v, h, 0); Game.addHost(v, h, 25);
+      const ru = O(Game.F(v).ruler); Audio8.play('event'); MapView.invalidate();
+      await UI.msg(Game.fname(v) + '의 ' + ru.n + josa(ru.n, '이/가').slice(ru.n.length) + ' 동맹 파기의 원한을 갚겠다며 ' + Game.fname(h) + '에 선전을 포고했습니다!\n' + (wasAlly ? '(동맹이 해제되고) ' : '') + '(적대가 크게 오르고, 남은 원한 동안 ' + Game.fname(v) + '의 공격이 거세집니다)', { img: 'ev_revenge', o: ru });
+    }
     // 왕윤의 연환계: 동탁 군주, 여포·왕윤 동탁 휘하, 192년 이후
     const dz = byName('동탁'), lb = byName('여포'), wy = byName('왕윤');
     if (!G.flags.lianhuan && dz && lb && wy && dz.st === 'serve' && dz.role === 'r' && lb.f === dz.f && wy.f === dz.f && lb.st === 'serve' && G.year >= 192 && G.month >= 4) {

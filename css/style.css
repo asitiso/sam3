@@ -309,3 +309,5 @@ img.tbanner{border-color:#8294e0;box-shadow:0 .15em .4em #0008}
 .lowfx .endbanner{animation-duration:1s}
 .endbanner small{display:block;margin-top:.35em;font-size:.82em;color:#fff6d0;text-shadow:.08em .08em 0 #000;max-width:92vw;text-align:center;white-space:normal}
 .endbanner.lost small{color:#dde0f4}
+.endbanner small + small{margin-top:.15em;font-size:.76em;color:#ffe08a}
+.endbanner.lost small + small{color:#c0c8ee}

@@ -950,12 +950,12 @@ const Battle = (() => {
     else if (r.result === 'capture') { loser.alive = false; B.captured.push({ o: loser.o, by: B.f[winner.side] }); log(loser.o.n + ' 생포!'); }
     else { loser.o.tr = Math.max(10, loser.o.tr - 20); loser.sol = Math.floor(loser.sol * 0.8); log(loser.o.n + ' 도주! 부대 사기 저하'); }
   }
-  function burnUnit(u) { const d = Math.round(u.sol * (0.12 + Math.random() * 0.15) * (B.map[u.y][u.x] === 'F' ? 1.3 : 1) * (u.type === 'rattan' ? 2.5 : u.type === 'mong' ? 0.5 : u.type === 'nusun' ? 1.5 : 1)); if (u.type === 'rattan') log('기름 먹인 등갑에 불이 옮겨붙었다!'); u.sol -= d; pop(u.x, u.y, '-' + d, '#ffa020'); log(u.o.n + ' 부대가 불길에 휩싸였다! -' + d); if (u.sol <= 0) defeat(u, null); }
+  function burnUnit(u) { let d = Math.round(u.sol * (0.12 + Math.random() * 0.15) * (B.map[u.y][u.x] === 'F' ? 1.3 : 1) * (u.type === 'rattan' ? 2.5 : u.type === 'mong' ? 0.5 : u.type === 'nusun' ? 1.5 : 1)); if (u.type === 'rattan') log('기름 먹인 등갑에 불이 옮겨붙었다!'); d = Math.min(d, Math.max(0, u.sol)); hl().burn[u.side] = (hl().burn[u.side] || 0) + d; u.sol -= d; pop(u.x, u.y, '-' + d, '#ffa020'); log(u.o.n + ' 부대가 불길에 휩싸였다! -' + d); if (u.sol <= 0) defeat(u, null); }
   // 전투 하이라이트(54차): 장수별 준 피해·격파 수와 일기토 기록. 승패 연출 띠의 한 줄이 이 기록에서 나온다
-  const hl = () => B.hl || (B.hl = { dmg: {}, def: {}, duels: [] });
+  const hl = () => B.hl || (B.hl = { dmg: {}, def: {}, duels: [], burn: {} });
   const hlDmg = (u, d) => { if (B && u && u.o && d > 0) hl().dmg[u.o.id] = (hl().dmg[u.o.id] || 0) + d; };
   function highlightLine(winner) {
-    const H = B.hl || { dmg: {}, def: {}, duels: [] }, mine = B.units.filter(u => u.side === winner);
+    const H = B.hl || { dmg: {}, def: {}, duels: [], burn: {} }, mine = B.units.filter(u => u.side === winner);
     let best = null, bs = 0; for (const u of mine) { const sc = (H.def[u.o.id] || 0) * 4000 + (H.dmg[u.o.id] || 0); if (sc > bs) { bs = sc; best = u; } }
     const parts = [];
     if (best) { const dd = H.def[best.o.id] || 0, dm = H.dmg[best.o.id] || 0; parts.push(best.o.n + ' ' + (dd ? '격파 ' + dd + '부대' + (dm ? ' · ' : '') : '') + (dm ? '준 피해 ' + fmt(dm) : '')); }
@@ -963,7 +963,12 @@ const Battle = (() => {
     if (dw.length) { const d = dw[dw.length - 1]; parts.push('일기토 ' + d.w + ' 승' + (d.res === 'kill' ? ' (전사)' : d.res === 'capture' ? ' (생포)' : d.res === 'draw' ? '' : '')); }
     else if (dl.length) parts.push('일기토 ' + dl.length + '회 패배');
     if (!parts.length) parts.push(Math.min(30, B.day) + '일째 결착' + (B.captured.length ? ' · 포로 ' + B.captured.length + '명' : ''));
-    return parts.join(' │ ');
+    const lines = [parts.join(' │ ')], ls = 1 - winner, p2 = []; // 둘째 줄(55차): 화계 성과·포로·퇴각 — 기록이 있을 때만
+    const bn = (H.burn || {})[ls] || 0; if (bn > 0) p2.push('화계 적 피해 ' + fmt(bn));
+    const cp = B.captured.filter(c => c.by === B.f[winner]); if (cp.length) p2.push('포로 ' + cp.slice(0, 2).map(c => c.o.n).join('·') + (cp.length > 2 ? ' 외 ' + (cp.length - 2) + '명' : ''));
+    const rt = B.units.filter(u => u.side === ls && u.retreated).length; if (rt > 0) p2.push('적 퇴각 ' + rt + '부대');
+    if (p2.length) lines.push(p2.join(' │ '));
+    return lines;
   }
   function defeat(u, by) {
     if (by && by.o) hl().def[by.o.id] = (hl().def[by.o.id] || 0) + 1;
@@ -1057,7 +1062,7 @@ const Battle = (() => {
     renderSide(); await sleep(400);
     // 53차: 사람이 참가한 전투의 승패 연출 — 황금빛 띠가 화면을 가로지르며 「승전」「패전」을 새긴다(도트풍 글자, 외부 이미지 없음)
     if ((B.human[0] || B.human[1]) && !B.setup.watch && !(Main.settings && Main.settings.lowfx)) {
-      const won = !!B.human[winner]; const bn = el('div', { class: 'endbanner ' + (won ? 'won' : 'lost') }, el('span', {}, won ? '승 전' : '패 전'), el('em', {}, Game.fname(B.f[winner]) + '의 승리'), el('small', {}, highlightLine(winner)));
+      const won = !!B.human[winner]; const bn = el('div', { class: 'endbanner ' + (won ? 'won' : 'lost') }, el('span', {}, won ? '승 전' : '패 전'), el('em', {}, Game.fname(B.f[winner]) + '의 승리'), ...highlightLine(winner).map(t => el('small', {}, t)));
       document.body.append(bn); setTimeout(() => bn.remove(), 1700); await sleep(1300);
     }
     Audio8.play(B.human[winner] ? 'win' : (B.human[1 - winner] ? 'lose' : 'win'));
