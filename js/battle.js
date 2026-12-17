@@ -609,6 +609,7 @@ const Battle = (() => {
     const R = (c, px, py, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(px / q) * q, Math.round(py / q) * q, w * q, h * q); };
     for (const f of B.fxs) {
       const k = clamp((now - f.t0) / f.dur, 0, 1), [cx, cy] = hc(f.x2, f.y2), [ox, oy] = hc(f.x, f.y);
+      const asset=({slash:'attack',volley:'arrow',dust:'dust',rally:'rally',gate:'gate'})[f.kind];if(asset){const im=UXArt.image('fx-'+asset);if(im){g.save();g.globalAlpha=Math.min(1,k*5)*(1-k);const size=s*(1.2+k*.9);const moving=f.kind==='volley',px=moving?ox+(cx-ox)*k:cx,py=moving?oy+(cy-oy)*k-Math.sin(k*Math.PI)*s*.6:cy;g.translate(px,py);if(moving||f.kind==='slash')g.rotate(Math.atan2(cy-oy,cx-ox)+Math.PI/4);g.drawImage(im,-size/2,-size/2,size,size);g.restore();}continue;}
       if (f.kind === '낙석') {
         for (let i = 0; i < 3; i++) { const kk = clamp(k * 1.5 - i * .12, 0, 1), fall = kk < .7 ? kk / .7 : 1, bx = cx + (i - 1) * q * 3, by = cy - s * 2.2 * (1 - fall * fall), bo = kk > .7 ? Math.abs(Math.sin((kk - .7) * 14)) * q * 3 * (1 - kk) : 0; R('#6a5238', bx, by - bo, 3, 3); R('#a08060', bx, by - bo, 2, 1); R('#3a2a1a', bx + q * 2, by - bo + q * 2, 1, 1); }
         if (k > .5) for (let i = 0; i < 7; i++) { const an = i * .9 + k * 3, r = (k - .5) * s * 1.3; R('rgba(210,190,150,' + (1 - k).toFixed(2) + ')', cx + Math.cos(an) * r, cy + Math.sin(an) * r * .6, 1, 1); }
@@ -678,7 +679,7 @@ const Battle = (() => {
         const ks = Game.tac(u.o); const v = await UI.menu('전법 · ' + u.o.n, ks.map(k => { const cd = Math.max(0, ((u.tcd || {})[k] ?? 0) - B.day), n = k === '고무' ? 1 : tacTargets(u, k).length; return { label: k + (Game.tacLv(u.o, k) ? ' Lv' + Game.tacLv(u.o, k) : ''), value: k, sub: Game.tacDesc(u.o, k) + (cd ? ' — 재사용 ' + cd + '일 뒤' : n ? '' : ' — 대상 없음'), disabled: !!cd || !n }; }), { cols: 1 });
         if (!v) return; B.tkey = v; if (v === '고무') { doAction(u, 'tac', u.x, u.y); return; } startTarget('tac');
       }, !mine || !Game.tac(u.o).length);
-      A('고무', () => { const g = [u, ...nb(u.x, u.y).map(([a, b]) => unitAt(a, b)).filter(z => z && z.side === u.side)]; for (const z of g) { z.o.tr = Math.min(100, z.o.tr + (ab(u, '인덕') ? 12 : 6)); z.conf = 0; pop(z.x, z.y, '사기↑', '#80ff80'); } u.cheered = true; log(u.o.n + '이(가) 병사들을 고무했다! (주변 아군 훈련 +6, 혼란 해제)'); Audio8.sfx('fanfare'); u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide(); }, !mine || S(u.o, 'c') < 70 || u.cheered, '');
+      A('고무', () => { const g = [u, ...nb(u.x, u.y).map(([a, b]) => unitAt(a, b)).filter(z => z && z.side === u.side)]; for (const z of g) { z.o.tr = Math.min(100, z.o.tr + (ab(u, '인덕') ? 12 : 6)); z.conf = 0; pop(z.x, z.y, '사기↑', '#80ff80'); } u.cheered = true; if(!Main.settings.lowfx)fxAdd('rally',u.x,u.y,u.x,u.y); log(u.o.n + '이(가) 병사들을 고무했다! (주변 아군 훈련 +6, 혼란 해제)'); Audio8.sfx('fanfare'); u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide(); }, !mine || S(u.o, 'c') < 70 || u.cheered, '');
       A('대기', () => { u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide(); }, !mine);
       A('퇴각', async () => { if (await UI.confirm(u.o.n + ' 부대를 전장에서 퇴각시킵니까?')) { retreat(u); renderSide(); checkEnd(); } }, !mine);
       A(B.undo ? '이동 취소' : '원군 요청', () => B.undo ? undoMove() : reinforce(B.side), !isHumanTurn() || (!B.undo && B.reinf[B.side] >= 2));
@@ -753,7 +754,7 @@ const Battle = (() => {
     if (u) { Audio8.sfx('tap'); if (B.undo && B.undo.u !== u) B.undo = null; B.sel = u; B.reach = (u.side === B.side && !u.acted && !u.moved && !u.conf) ? reachable(u) : null; B.mode = u.side === B.side && !u.acted ? 'act' : 'idle'; renderSide(); dirty = true; }
     else { B.sel = null; B.reach = null; B.mode = 'idle'; renderSide(); dirty = true; }
   }
-  function moveUnit(u, x, y) { B.anim.push({ u, fx: u.x, fy: u.y, t0: performance.now(), dur: 220 }); u.x = x; u.y = y; dirty = true;
+  function moveUnit(u, x, y) { if(!Main.settings.lowfx&&['cav','tiger'].includes(u.type))fxAdd('dust',u.x,u.y,x,y); B.anim.push({ u, fx: u.x, fy: u.y, t0: performance.now(), dur: 220 }); u.x = x; u.y = y; dirty = true;
     for (const [a, b] of nb(x, y)) { const h = unitAt(a, b); if (h && h.hid && h.side !== u.side) { h.hid = false; const d = Math.min(u.sol, Math.round(dmg(h, u, false) * 1.2)); u.sol -= d; pop(u.x, u.y, '-' + d, '#ff4040'); log('복병이다! ' + h.o.n + ' 부대가 숲에서 기습했다! -' + d); Audio8.sfx('clash'); if (u.sol <= 0) defeat(u, h); } } if (u.side === 0 && B.map[y][x] === 'K') { setTimeout(() => checkEnd(), 300); } }
   function undoMove() { const d = B.undo; if (!d) return; d.u.x = d.x; d.u.y = d.y; d.u.moved = false; B.undo = null; B.sel = d.u; B.reach = reachable(d.u); B.mode = 'act'; renderSide(); dirty = true; }
   // ---------- 행동 ----------
@@ -884,6 +885,7 @@ const Battle = (() => {
   async function doAction(u, k, x, y) {
     const e = unitAt(x, y);
     if (k === 'atk') {
+      if(!Main.settings.lowfx)fxAdd(!e?'gate':dist(u.x,u.y,x,y)>1?'volley':'slash',u.x,u.y,x,y);
       if (!e && B.map[y][x] === 'D') { // 성문 공격
         const d = Math.round((u.sol * 0.06 + 80) * (0.6 + u.o.tr / 250) * (S(u.o, 'w') / 70) * (u.type === 'inf' ? 1.5 : u.type === 'ram' ? 3.2 : u.type === 'cata' ? 1.8 : u.type === 'mong' ? 0.5 : u.type === 'nusun' ? 0.6 : 1) * (B.map[u.y][u.x] === 'W' ? 0.5 : 1) * (1 + .12 * (u.elv || 0))); B.gate[x + ',' + y] -= d; pop(x, y, '-' + d, '#ffe040'); Audio8.sfx('hit');
         log(u.o.n + ' 부대가 ' + (u.type === 'cata' ? '투석기로 ' : u.type === 'ram' ? '충차로 ' : '') + '성문을 공격! (-' + d + ')');

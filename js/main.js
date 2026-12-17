@@ -1,16 +1,20 @@
 'use strict';
 // ===== 저장/불러오기 =====
 const Save = (() => {
-  const KEY = 'sam3pwa_slot_';
-  function meta(G) { const hs = G.humans.filter(h => G.factions[h].alive).map(h => G.offs[G.factions[h].ruler].n); return { y: G.year, m: G.month, scen: G.scen, who: hs.join('·') || '-', t: Date.now() }; }
-  function save(slot, silent) { try { const G = Game.G; localStorage.setItem(KEY + slot, JSON.stringify({ meta: meta(G), G })); if (!silent) UI.toast('저장했습니다 (' + (slot === 'auto' ? '자동' : slot + '번') + ')'); return true; } catch (e) { if (!silent) UI.toast('저장 실패: 저장공간 부족'); return false; } }
-  function list() { return ['auto', 1, 2, 3, 4, 5].map(s => { const r = localStorage.getItem(KEY + s); let m = null; if (r) try { m = JSON.parse(r).meta; } catch (e) { } return { slot: s, meta: m }; }); }
-  function load(slot) { const r = localStorage.getItem(KEY + slot); if (!r) return false; const d = JSON.parse(r); Game.stopLoop(); UI.closeAll(); Game.G = d.G; Game.lastHuman = -1; MapView.invalidate(); setTimeout(() => Game.run(), 50); return true; }
-  const label = s => (s.slot === 'auto' ? '자동저장' : s.slot + '번') + (s.meta ? '  ' + s.meta.y + '년 ' + s.meta.m + '월 ' + s.meta.who : '  (비어 있음)');
-  async function saveMenu() { const v = await UI.menu('저장할 슬롯', list().filter(s => s.slot !== 'auto').map(s => ({ label: label(s), value: s.slot })), { cols: 1 }); if (v) { if (list().find(s => s.slot === v).meta && !await UI.confirm(v + '번 슬롯에 덮어씁니까?')) return; save(v); } }
-  async function loadMenu() { const v = await UI.menu('불러올 슬롯', list().map(s => ({ label: label(s), value: s.slot, disabled: !s.meta })), { cols: 1 }); if (v) { load(v); return true; } return false; }
-  const any = () => list().some(s => s.meta);
-  return { save, load, saveMenu, loadMenu, any, list };
+  const KEY='sam3pwa_slot_',slots=['auto',1,2,3,4,5], backup='auto_backup';
+  const readSlot=slot=>{try{const raw=localStorage.getItem(KEY+slot);return raw?SaveFormat.read(raw):null;}catch(e){return null;}};
+  function meta(G){const hs=G.humans.filter(h=>G.factions[h].alive).map(h=>G.offs[G.factions[h].ruler].n);return {y:G.year,m:G.month,scen:G.scen,who:hs.join('·')||'-',t:Date.now()};}
+  function save(slot,silent){try{const raw=SaveFormat.write(Game.G,meta(Game.G));if(slot==='auto'){const prev=readSlot('auto');if(prev){try{localStorage.setItem(KEY+backup,JSON.stringify(prev));}catch(e){console.warn('자동저장 백업 공간 부족',e);}}}localStorage.setItem(KEY+slot,raw);if(!silent)UI.toast('저장했습니다 ('+(slot==='auto'?'자동':slot+'번')+')');return true;}catch(e){console.warn('저장 실패',e);if(!silent)UI.toast('저장 실패: '+e.message);return false;}}
+  function list(){return [...slots,backup].map(slot=>{const d=readSlot(slot);let present=false;try{present=localStorage.getItem(KEY+slot)!==null;}catch(e){}return {slot,meta:d?d.meta:null,broken:present&&!d};});}
+  const label=s=>(s.slot==='auto'?'자동저장':s.slot===backup?'직전 자동저장 백업':s.slot+'번')+(s.meta?'  '+s.meta.y+'년 '+s.meta.m+'월 '+s.meta.who:s.broken?'  (손상됨)':'  (비어 있음)');
+  function load(slot){const d=readSlot(slot);if(!d){UI.toast('저장 파일이 없거나 손상되었습니다');return false;}Game.stopLoop();if(Main.turnActive)Main.endTurn(true);UI.closeAll();Game.G=d.G;Game.lastHuman=-1;MapView.invalidate();setTimeout(()=>Game.run(),50);return true;}
+  async function saveMenu(){const v=await UI.menu('저장할 슬롯',list().filter(s=>typeof s.slot==='number').map(s=>({label:label(s),value:s.slot})),{cols:1});if(v){const old=list().find(s=>s.slot===v);if((old.meta||old.broken)&&!await UI.confirm(v+'번 슬롯에 덮어씁니까?'))return;save(v);}}
+  async function loadMenu(){const v=await UI.menu('불러올 슬롯',list().map(s=>({label:label(s),value:s.slot,disabled:!s.meta})),{cols:1});return v?load(v):false;}
+  async function exportMenu(){const v=await UI.menu('내보낼 저장 파일',list().map(s=>({label:label(s),value:s.slot,disabled:!s.meta})),{cols:1});if(!v)return;const d=readSlot(v);if(!d)return;const blob=new Blob([SaveFormat.write(d.G,d.meta)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a',{href:url,download:'sam3-'+d.meta.y+'-'+d.meta.m+'-'+v+'.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);UI.toast('저장 파일 내보내기');}
+  async function importFile(file){try{if(!file||file.size>SaveFormat.limit)throw Error('파일 크기 초과');const d=SaveFormat.read(await file.text());const v=await UI.menu('가져올 슬롯',list().filter(s=>typeof s.slot==='number').map(s=>({label:label(s),value:s.slot})),{cols:1,text:d.meta.y+'년 '+d.meta.m+'월 · '+d.meta.who});if(!v)return;const old=list().find(s=>s.slot===v);if((old.meta||old.broken)&&!await UI.confirm(v+'번 슬롯의 저장을 교체합니까?'))return;localStorage.setItem(KEY+v,SaveFormat.write(d.G,d.meta));UI.toast('가져오기 완료 · '+v+'번 슬롯에서 불러오세요');}catch(e){UI.toast('가져오기 실패: '+e.message);}}
+  function importMenu(){const i=el('input',{type:'file',accept:'.json,application/json',style:{position:'fixed',left:'-9999px'}});i.addEventListener('change',()=>{const f=i.files[0];i.remove();if(f)importFile(f);},{once:true});i.addEventListener('cancel',()=>i.remove(),{once:true});document.body.append(i);i.click();}
+  const any=()=>list().some(s=>s.meta);
+  return {save,load,saveMenu,loadMenu,exportMenu,importMenu,any,list};
 })();
 
 // ===== 메인: 화면 전환·타이틀·시나리오·지도 화면 =====
@@ -105,6 +109,8 @@ const Main = (() => {
       const m = el('div', { class: 'menu' },
         UI.btn('새 게임', () => newGameFlow(), 'gold'),
         UI.btn('이어하기', async () => { if (!Save.any()) { UI.toast('저장된 게임이 없습니다'); return; } await Save.loadMenu(); }),
+        UI.btn('저장 가져오기', () => Save.importMenu()),
+        ...(Save.any() ? [UI.btn('저장 내보내기', () => Save.exportMenu())] : []),
         UI.btn('설정', () => settingsMenu()),
         ...(hofLoad().length ? [UI.btn('명예의 전당', () => hofShow())] : []),
         UI.btn('전체화면', () => goFullscreen()));
@@ -227,14 +233,14 @@ const Main = (() => {
   }
   async function guard(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { console.error(e); UI.toast('오류: ' + e.message); } finally { busy = false; } }
   async function restMenu(cid) {
-    const v = await UI.menu('휴식 (턴 종료)', [{ label: '이 도시 턴 종료', value: 1 }, { label: '이번 달 모든 직할 도시 종료', value: 2 }], { cols: 1 });
+    const active=Game.G.cur; const v = await UI.menu('휴식 (턴 종료)', [{ label: CITIES[active].n+' 차례 종료', value: 1 }, { label: '이번 달 모든 직할 도시 종료', value: 2 }], { cols: 1 });
     if (v === 2) { Game.G.skip = Game.G.skip || {}; Game.G.skip[Game.C(cid).f] = Game.G.turnCount; }
     if (v) endTurn();
   }
   // 큰 영토용 '이달 종료' 단추: 직접 명령하는 도시가 3곳 이상이면 상단에 나타나 한 번(+확인)으로 남은 직할 도시를 모두 넘긴다
   function monthSkipBtn() {
     const tb = document.querySelector('#main .topbar'); if (!tb || !Game.G) return; const G = Game.G;
-    const n = G.cities.filter(c => c.f >= 0 && G.humans.includes(c.f) && !c.deleg).length;
+    const n = G.cities.filter(c => c.f === Game.viewF() && !c.deleg).length;
     let b = document.getElementById('monthSkip');
     if (n < 3 || !turnRes) { if (b) b.style.display = 'none'; return; }
     if (!b) { b = UI.btn('» 이달 종료', () => guard(async () => { if (!turnRes) return; const g = Game.G, f = g.cities[curCity].f; const m = g.cities.filter(c => c.f === f && !c.deleg).length; if (!await UI.confirm('이번 달 남은 직할 도시(' + m + '곳)의 턴을 모두 종료합니다. 계속합니까?')) return; g.skip = g.skip || {}; g.skip[f] = g.turnCount; endTurn(); })); b.id = 'monthSkip'; tb.insertBefore(b, tb.lastChild); }
@@ -266,7 +272,7 @@ const Main = (() => {
     if ([3, 6, 9, 12].includes(G.month) && turnRes && Main.settings && Main.settings.news !== false && seasonSeen !== G.year * 100 + G.month) { seasonSeen = G.year * 100 + G.month; UI.toast(SEASON_NOTE[SEASON(G.month)], 5200); shown = true; } else { const st = situTip(G); if (st) { tipCard(st); shown = true; } else { const tip = firstTip(G); if (tip) { UI.toast(tip, 7500); shown = true; } } }
     settleNote(G, shown);
     monthSkipBtn();
-    $('#tWho').textContent = c.f >= 0 ? Game.fname(c.f) + (turnRes ? ' — 명령을 내려 주십시오' : ' 행동 중...') : '';
+    $('#tWho').textContent = c.f >= 0 ? Game.fname(c.f) + (turnRes ? (G.cur===cid?' — 명령을 내려 주십시오':' — 도시 전환 · '+(CITIES[G.cur]?.n||'현재 도시')+' 차례') : ' 행동 중...') : '';
     const gov = c.gov >= 0 ? Game.O(c.gov) : null;
     const box = $('#cityInfo'); box.innerHTML = '';
     const nAvail = Game.serving(cid).filter(o => !o.done).length;
@@ -283,9 +289,11 @@ const Main = (() => {
   }
   async function systemMenu() {
     const inTurn = !!turnRes;
-    const v = await UI.menu('시스템', [{ label: '저장', value: 'save', disabled: !inTurn }, { label: '불러오기', value: 'load' }, { label: '설정', value: 'set' }, { label: '전체화면', value: 'fs' }, { label: '도움말', value: 'help' }, { label: '백과', value: 'ency' }, { label: '튜토리얼', value: 'tut' }, { label: '타이틀로', value: 'title', cls: 'red' }], { cols: 2 });
+    const v = await UI.menu('시스템', [{ label: '저장', value: 'save', disabled: !inTurn }, { label: '불러오기', value: 'load' }, { label: '저장 내보내기', value: 'export' }, { label: '저장 가져오기', value: 'import' }, { label: '설정', value: 'set' }, { label: '전체화면', value: 'fs' }, { label: '도움말', value: 'help' }, { label: '백과', value: 'ency' }, { label: '튜토리얼', value: 'tut' }, { label: '타이틀로', value: 'title', cls: 'red' }], { cols: 2 });
     if (v === 'save') await Save.saveMenu();
     if (v === 'load') await Save.loadMenu();
+    if (v === 'export') await Save.exportMenu();
+    if (v === 'import') Save.importMenu();
     if (v === 'set') await settingsMenu();
     if (v === 'fs') goFullscreen();
     if (v === 'help') await helpScreen();
