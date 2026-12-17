@@ -210,7 +210,7 @@ const Main = (() => {
     m.append(top, el('div', { class: 'mainbody' }, mapw, side));
     mapw.append(el('div', { class: 'wx', id: 'wx' }));
     MapView.attach(mapw);
-    const modes=[['faction','세력'],['military','군사'],['economy','경제'],['corps','군단']];const tabs=el('div',{class:'mapmodes'});for(const [k,label] of modes){const b=UI.btn(k==='faction'?label:[el('img',{src:UXArt.url('map-'+k),alt:''}),label],()=>{MapView.mode=k;for(const ch of tabs.children)ch.classList.toggle('sel',ch===b);},k==='faction'?'sel':'');tabs.append(b);}mapw.append(tabs);
+    const modes=[['faction','세력'],['military','군사'],['economy','경제'],['corps','군단']];const legend=el('div',{class:'maplegend'},'세력색 · 육로/수로');const legendText={faction:'세력색 · 육로/수로',military:'병력 · ⚠ 전선 방비 부족',economy:'군량 · ? 미정찰',corps:'직할 / 위임 / 군단'};const tabs=el('div',{class:'mapmodes'});for(const [k,label] of modes){const b=UI.btn(k==='faction'?label:[el('img',{src:UXArt.url('map-'+k),alt:''}),label],()=>{MapView.mode=k;legend.textContent=legendText[k];for(const ch of tabs.children)ch.classList.toggle('sel',ch===b);},k==='faction'?'sel':'');tabs.append(b);}mapw.append(tabs,legend);
     // 59차: 길게 누르는 동안 도시 요약 카드(손을 떼면 사라짐) — 선택 도시와 명령 대상은 바뀌지 않는다
     // 60차: 미리보기 카드는 손을 떼도 고정되고(바깥을 탭하면 닫힘) 빠른 동작 버튼이 붙는다 — 우리 도시: 출진·수송·도시 정보, 적 도시: 출진 대상으로(인접한 우리 도시에서)
     const closePeek = () => document.querySelectorAll('.peek').forEach(p => p.remove());

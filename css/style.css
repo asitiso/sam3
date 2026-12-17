@@ -357,3 +357,6 @@ html.modern-ui{--gold:#e5c58c;--frame:#8c927f;--edge:#516056;--dim:#cbd3c6}
 
 /* Original illustrated command environments and tactical path confirmation */
 .tbanner.uxscene{display:block;width:100%;height:clamp(48px,17vh,118px);object-fit:cover;object-position:center 57%;border:1px solid #858d73;border-radius:4px;image-rendering:auto;flex:none}.moveplan{display:flex;flex-direction:column;gap:3px;border-top:1px solid #b5a16f;padding:4px 0;color:#eed5a4;font-size:12px}.moveplanbuttons{display:flex;gap:4px}.moveplanbuttons .btn{flex:1;min-height:44px;padding:2px;font-size:12px}.moveplanbuttons img{width:18px;height:18px;vertical-align:middle;margin-right:2px}.marchscene{max-height:68px}@media(max-height:420px){.tbanner.uxscene{height:48px}.marchscene{height:42px}.moveplanbuttons .btn{min-height:40px}}
+
+/* Atlas legend */
+.maplegend{position:absolute;left:6px;top:53px;max-width:calc(100% - 12px);background:#23362ee8;color:#efe2c2;padding:4px 7px;border:1px solid #89947b;border-radius:3px;font:11px system-ui,sans-serif;pointer-events:none;z-index:3}
