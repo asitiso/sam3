@@ -49,7 +49,7 @@ const Main = (() => {
     return null;
   }
   // 59차: 조언 카드의 바로가기 버튼 — 해당 도시로 전환하고 기존 명령을 그대로 연다(차례가 아니면 안내만)
-  const goCmd = (cid, f) => guard(async () => { if (!turnRes) { UI.toast('지금은 명령할 수 없습니다 — 차례가 오면 다시 눌러 주십시오'); return; } if (cid >= 0) refresh(cid); const c = cid >= 0 ? Game.C(cid) : null; if (c && (c.f < 0 || !Game.G.humans.includes(c.f))) { UI.toast('우리 도시가 아닙니다'); return; } await f(cid >= 0 ? cid : curCity); refresh(cid >= 0 ? cid : curCity); });
+  const goCmd = (cid, f) => guard(async () => { if (!turnRes) { UI.toast('지금은 명령할 수 없습니다 — 차례가 오면 다시 눌러 주십시오'); return; } const c=Game.C(cid>=0?cid:curCity); if(!c||c.f!==Game.viewF()||c.deleg){UI.toast('현재 세력의 직할 도시에서만 명령할 수 있습니다');return;} if(cid>=0)refresh(cid); await f(cid >= 0 ? cid : curCity); refresh(cid >= 0 ? cid : curCity); });
   function tipCard(st) {
     const h = Game.G.humans[0], id = st.cid, acts = [];
     if (st.k === 'riot') acts.push({ label: '시혜 (진압·구호)', fn: () => { const c = Game.C(id); if (c.deleg) UI.toast(CITIES[id].n + '은(는) 위임 도시입니다 — 위임을 풀면 직접 시혜할 수 있습니다'); else goCmd(id, i => Cmd.domestic(i, 'give')); } }, { label: '세율', fn: () => goCmd(id, i => Cmd.domestic(i, 'tax')) });
@@ -199,7 +199,7 @@ const Main = (() => {
     if (built) return; built = true;
     const m = $('#main'); m.innerHTML = '';
     const top = el('div', { class: 'topbar' }, el('span', { class: 'date', id: 'tDate' }), el('span', { class: 'who', id: 'tWho' }), UI.btn('≡ 시스템', () => guard(systemMenu)));
-    const mapw = el('div', { class: 'mapwrap' }, el('div', { class: 'maphint', id: 'mapHint' }, '도시를 탭: 정보 · 길게: 미리보기 / 드래그·핀치: 지도 이동'), el('div', { class: 'mapctl' }, UI.btn('＋', () => MapView.zoomBy(1.3)), UI.btn('－', () => MapView.zoomBy(1 / 1.3)), UI.btn('◎', () => MapView.centerOn(curCity >= 0 ? curCity : 0))));
+    const mapw = el('div', { class: 'mapwrap' }, el('div', { class: 'maphint', id: 'mapHint' }, '아군 도시 탭: 전환 · 적 도시 탭: 요약 · 길게: 미리보기 / 핀치: 확대'), el('div', { class: 'mapctl' }, UI.btn('＋', () => MapView.zoomBy(1.3)), UI.btn('－', () => MapView.zoomBy(1 / 1.3)), UI.btn('◎', () => MapView.centerOn(curCity >= 0 ? curCity : 0))));
     const side = el('div', { class: 'side' }, el('div', { class: 'win cityinfo', id: 'cityInfo' }), el('div', { class: 'cmdgrid', id: 'cmds' }));
     m.append(top, el('div', { class: 'mainbody' }, mapw, side));
     mapw.append(el('div', { class: 'wx', id: 'wx' }));
@@ -208,19 +208,21 @@ const Main = (() => {
     // 60차: 미리보기 카드는 손을 떼도 고정되고(바깥을 탭하면 닫힘) 빠른 동작 버튼이 붙는다 — 우리 도시: 출진·수송·도시 정보, 적 도시: 출진 대상으로(인접한 우리 도시에서)
     const closePeek = () => document.querySelectorAll('.peek').forEach(p => p.remove());
     document.addEventListener('pointerdown', e => { const p = document.querySelector('.peek.pin'); if (p && !p.contains(e.target)) { closePeek(); if (e.target.tagName === 'CANVAS') MapView.swallowTap(); } }, true);
-    const warSources = tid => CITIES[tid].adj.map(j => Game.C(j)).filter(c => Game.G.humans.includes(c.f) && Game.serving(c.id).some(o => o.sol > 0));
-    MapView.onPeek = (cid, x, y) => { closePeek(); const G = Game.G, c = G.cities[cid], hf = G.humans[0], kn = Game.known(hf, cid), mine = G.humans.includes(c.f), foe = c.f >= 0 && !mine && !Game.isAlly(hf, c.f), rel = c.f < 0 ? '무주' : mine ? '아군' : Game.isAlly(hf, c.f) ? '동맹' : '적대 ' + Math.round(Game.hostile(hf, c.f)); const q = Battle.forecast(cid), gov = c.gov >= 0 ? Game.O(c.gov) : null;
+    const warSources = tid => CITIES[tid].adj.map(j => Game.C(j)).filter(c => c.f === Game.viewF() && !c.deleg && Game.serving(c.id).some(o => o.sol > 0 && !o.done));
+    const showCityPeek = (cid, x, y) => { closePeek(); const G = Game.G, c = G.cities[cid], hf = Game.viewF(), kn = Game.known(hf, cid), mine = c.f === hf && hf >= 0, foe = c.f >= 0 && !mine && !Game.isAlly(hf, c.f), rel = c.f < 0 ? '무주' : mine ? '아군' : Game.isAlly(hf, c.f) ? '동맹' : '적대 ' + Math.round(Game.hostile(hf, c.f)); const q = Battle.forecast(cid), gov = c.gov >= 0 ? Game.O(c.gov) : null;
       const rows = kn ? [['병사', Game.citySol(cid).toLocaleString()], ['금', c.gold.toLocaleString()], ['쌀', c.rice.toLocaleString()], ['민충', c.loy], ['방어', c.def], ['무장', Game.serving(cid).length + '명']] : [['병사', Game.approxN(Math.round(Game.citySol(cid) / 5000) * 5000)], ['정보', '밀정 필요']];
       const acts = [];
-      if (mine) acts.push(UI.btn('출진', () => { closePeek(); goCmd(cid, i => Cmd.war(i)); }, 'gold'), UI.btn('수송', () => { closePeek(); goCmd(cid, i => Cmd.trans(i)); }), UI.btn('도시 정보', () => { closePeek(); guard(async () => { await Cmd.cityDetail(cid); }); }));
-      else if (foe) { const src = warSources(cid); acts.push(UI.btn(src.length ? '출진 대상으로' : '출진 불가 (인접한 아군 도시 없음)', () => { closePeek(); if (!src.length) return; if (src.length === 1) { goCmd(src[0].id, i => Cmd.war(i, cid)); return; } (async () => { const v = await UI.menu('어느 도시에서 출진합니까? — 목표 ' + CITIES[cid].n, src.sort((a, b) => Game.citySol(b.id) - Game.citySol(a.id)).map(s => ({ label: CITIES[s.id].n, value: s.id, sub: '병사 ' + Game.citySol(s.id).toLocaleString() })), { cols: 2 }); if (v != null) goCmd(v, i => Cmd.war(i, cid)); })(); }, src.length ? 'gold' : '')); }
+      if (mine && !c.deleg && turnRes) acts.push(UI.btn('출진', () => { closePeek(); goCmd(cid, i => Cmd.war(i)); }, 'gold'), UI.btn('수송', () => { closePeek(); goCmd(cid, i => Cmd.trans(i)); }), UI.btn('도시 정보', () => { closePeek(); guard(async () => { await Cmd.cityDetail(cid); }); }));
+      else if (foe && turnRes) { const src = warSources(cid); acts.push(UI.btn(src.length ? '출진 대상으로' : '출진 불가 (인접한 아군 도시 없음)', () => { closePeek(); if (!src.length) return; if (src.length === 1) { goCmd(src[0].id, i => Cmd.war(i, cid)); return; } (async () => { const v = await UI.menu('어느 도시에서 출진합니까? — 목표 ' + CITIES[cid].n, src.sort((a, b) => Game.citySol(b.id) - Game.citySol(a.id)).map(s => ({ label: CITIES[s.id].n, value: s.id, sub: '병사 ' + Game.citySol(s.id).toLocaleString() })), { cols: 2 }); if (v != null) goCmd(v, i => Cmd.war(i, cid)); })(); }, src.length ? 'gold' : '')); }
+      acts.push(UI.btn('상세 정보',()=>{closePeek();guard(async()=>{await Cmd.cityDetail(cid)})}));
       const card = el('div', { class: 'peek' }, el('div', {}, el('b', {}, CITIES[cid].n), ' — ' + (c.f >= 0 ? Game.fname(c.f) : '무주') + ' (' + rel + ')' + (kn && gov ? ' · 태수 ' + gov.n : '')), el('div', { class: 'pk' }, ...rows.flatMap(([k, v]) => [el('span', { class: 'dim' }, k), el('span', {}, String(v))])), el('div', { class: 'dim' }, '인접: ' + CITIES[cid].adj.map(j => CITIES[j].n).join('·')), el('div', { class: 'dim' }, '이달 날씨 ' + q.list.slice(0, 3).map(a => a[0] + ' ' + a[1] + '%').join(' · ')), acts.length ? el('div', { class: 'acts' }, ...acts) : el('div', { class: 'dim' }, '바깥을 탭하면 닫힙니다'));
       document.body.append(card); const r = card.getBoundingClientRect(); card.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, x - r.width / 2)) + 'px'; card.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, y - r.height - 28 < 4 ? y + 28 : y - r.height - 28)) + 'px'; };
+    MapView.onPeek=showCityPeek;
     MapView.onPeekEnd = () => { const p = document.querySelector('.peek'); if (p) p.classList.add('pin'); }; // 손을 떼면 고정
 
-    MapView.onTap = cid => guard(async () => { await Cmd.cityDetail(cid); });
+    MapView.onTap = (cid,x,y)=>{if(busy)return;const c=Game.C(cid);if(turnRes&&c.f===Game.viewF()&&!c.deleg){closePeek();refresh(cid);return;}const pos=Number.isFinite(x)?[x,y]:MapView.screenOf(cid);showCityPeek(cid,pos[0],pos[1]);document.querySelector('.peek')?.classList.add('pin');};
     const cmds = [['군사', Cmd.military], ['내정', Cmd.domestic], ['인사', Cmd.personnel], ['외교', Cmd.diplomacy], ['계략', Cmd.scheme], ['상인', Cmd.merchant], ['정보', Cmd.info], ['위임', Cmd.delegate], ['휴식', restMenu]];
-    for (const [l, f] of cmds) { const b = UI.btn(l, () => guard(async () => { if (!turnRes) return; await f(curCity); refresh(curCity); if (curCity >= 0 && Game.C(curCity).f < 0) endTurn(); }), l === '휴식' ? 'gold' : ''); longPress(b, () => UI.toast(l + ': ' + HELP[l].slice(0, 90) + (HELP[l].length > 90 ? '…' : ''))); $('#cmds').append(b); }
+    for (const [l, f] of cmds) { const ik={군사:'military',내정:'domestic',인사:'personnel',외교:'diplomacy',계략:'scheme',상인:'merchant',정보:'info',위임:'delegate',휴식:'rest'}; const b = UI.btn([UXArt.icon(ik[l]),l], () => guard(async () => { if (!turnRes || Game.C(curCity).f!==Game.viewF() || Game.C(curCity).deleg) return; await f(curCity); refresh(curCity); if (curCity >= 0 && Game.C(curCity).f < 0) endTurn(); }), l === '휴식' ? 'gold' : ''); longPress(b, () => UI.toast(l + ': ' + HELP[l].slice(0, 90) + (HELP[l].length > 90 ? '…' : ''))); $('#cmds').append(b); }
     setTimeout(() => { const h = $('#mapHint'); if (h) h.remove(); }, 6000);
   }
   async function guard(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { console.error(e); UI.toast('오류: ' + e.message); } finally { busy = false; } }
@@ -271,9 +273,9 @@ const Main = (() => {
     box.append(el('div', { class: 'cityhead' }, gov ? UI.portraitImg(gov) : el('div', { style: { width: '3.4em', height: '4.08em', background: '#000' } }),
       el('div', { class: 'col', style: { gap: '.1em', minWidth: 0 } }, el('span', { class: 'cityname' }, CITIES[cid].n + (c.deleg ? ' [위임' + (c.corps ? '·' + c.corps + '군단' : '') + ']' : ''), c.market ? el('span', { class: 'mkb' }, '상') : null), el('span', { style: { fontSize: '.88em' } }, '태수 ' + (gov ? gov.n : '-') + ' · 군사 ' + (c.strat >= 0 ? Game.O(c.strat).n : '-')), el('span', { style: { fontSize: '.88em', color: '#bcd' } }, '무장 ' + Game.serving(cid).length + '명 (행동가능 ' + nAvail + ')'))));
     const st = el('div', { class: 'stats' });
-    const add = (k, v) => st.append(el('div', {}, el('b', {}, k), el('span', {}, v)));
+    const ik={금:'gold',쌀:'rice',인구:'population',민충:'loyalty',토지:'land',치수:'water',상업:'trade',방어:'defense',병사:'army','노/강노/마':'arms'}; const add = (k, v) => st.append(el('div', {}, el('b', {class:'uxstat'}, UXArt.icon(ik[k]), k), el('span', {}, v)));
     add('금', fmt(c.gold)); add('쌀', fmt(c.rice)); add('인구', fmt(c.pop / 10000) + '만'); add('민충', c.loy); add('토지', c.land); add('치수', c.flood); add('상업', c.comm); add('방어', c.def); add('병사', fmt(Game.citySol(cid))); add('노/강노/마', c.xbow + '/' + c.sxbow + '/' + c.horse);
-    box.append(st);
+    box.append(st); const region=c.pop>=400000?'capital':CITIES[cid].lat>=34?'north':'river';box.append(el('img',{class:'citypanorama',src:UXArt.url('city-'+region),alt:''}));
     { const fr = G.offs.filter(o => o.st === 'free' && o.city === cid).length, cp = G.offs.filter(o => o.st === 'captive' && o.city === cid).length, kn = c.f >= 0 && G.humans.includes(c.f); const nb = CITIES[cid].adj.filter(j => G.cities[j].f >= 0 && G.cities[j].f !== c.f && !Game.isAlly(c.f, G.cities[j].f)).length;
       box.append(el('div', { class: 'cityfoot' }, (kn ? '재야 ' + fr + '명 · 포로 ' + cp + '명 · ' : '') + (nb ? '적 인접 ' + nb + '곳' : '후방')), el('div', { class: 'cityfoot wxline' }, (() => { const q = Battle.forecast(cid); return '이달 날씨 ' + q.list.slice(0, 3).map(a => a[0] + ' ' + a[1] + '%').join(' · ') + (q.bad ? ' — 조심: ' + q.bad.w : ''); })())); }
     $$('#cmds .btn').forEach(b => b.disabled = !turnRes);

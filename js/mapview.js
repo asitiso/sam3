@@ -137,6 +137,7 @@ const MapView = (() => {
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; pinch0 = null; });
     cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(cam.z * (e.deltaY < 0 ? 1.15 : 0.87), e.clientX, e.clientY); }, { passive: false });
     new ResizeObserver(() => { resize(); }).observe(wrap);
+    UXArt.preload([0,1,2,3].map(i=>'castle-'+i),()=>{dirty=true});
     resize(); loop();
   }
   let vw = 1, vh = 1, dpr = 1;
@@ -147,7 +148,7 @@ const MapView = (() => {
   function zoomAt(z, sx, sy) { const r = cv.getBoundingClientRect(); const s0 = scale(); const wx = cam.x + (sx - r.left - vw / 2) / s0, wy = cam.y + (sy - r.top - vh / 2) / s0; cam.z = clamp(z, 1, 4.5); const s1 = scale(); cam.x = wx - (sx - r.left - vw / 2) / s1; cam.y = wy - (sy - r.top - vh / 2) / s1; clampCam(); dirty = true; }
   function zoomBy(f) { const r = cv.getBoundingClientRect(); zoomAt(cam.z * f, r.left + vw / 2, r.top + vh / 2); }
   const toScreen = (lon, lat) => { const s = scale(); return [(pxX(lon) - cam.x) * s + vw / 2, (pxY(lat) - cam.y) * s + vh / 2]; };
-  function tap(sx, sy) { if (peeked || swallow) return; const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bi = -1; for (const c of CITIES) { const [cx, cy] = toScreen(c.lon, c.lat); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bi = c.id; } } const thr = Math.max(26, 1.2 * scale() * 10); if (bi >= 0 && best < thr) { Audio8.sfx('tap'); onTap && onTap(bi); } }
+  function tap(sx, sy) { if (peeked || swallow) return; const r = cv.getBoundingClientRect(); const x = sx - r.left, y = sy - r.top; let best = 1e9, bi = -1; for (const c of CITIES) { const [cx, cy] = toScreen(c.lon, c.lat); const d = Math.hypot(cx - x, cy - y); if (d < best) { best = d; bi = c.id; } } const thr = Math.max(26, 1.2 * scale() * 10); if (bi >= 0 && best < thr) { Audio8.sfx('tap'); onTap && onTap(bi,sx,sy); } }
   function centerOn(cid, z) { const c = CITIES[cid]; if (z) cam.z = z; cam.x = pxX(c.lon); cam.y = pxY(c.lat); clampCam(); dirty = true; }
   // 지도 위 이동 연출 (출진 부대·수송 수레 스프라이트)
   let flies = [];
@@ -243,7 +244,7 @@ const MapView = (() => {
         ctx.setLineDash([]); ctx.lineDashOffset = 0; } }
     const fs = clamp(s * 5.2, 10, 18);
     ctx.font = 'bold ' + fs + 'px Galmuri11, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    const cs = clamp(s * 5.5, 9, 26); // 성 아이콘 크기
+    const cs = clamp(s * 5.5, 12, 30); // 성 아이콘 크기
     // 날씨 아이콘 배치(55차): 확대 단계에 따라 9px(×1) → 18px(×2). 성·이름표·다른 아이콘과 겹치지 않는 자리(우상·좌상·우·좌·위)를 고르고, 자리가 없으면 그 도시는 생략한다
     lastCs = cs; const wxS = cs >= 12 ? 18 : 9, wxOcc = [], wxPlaced = [], wxOn_ = Main.settings && Main.settings.wxicon !== false && Game.G;
     if (wxOn_) for (const c of CITIES) { const [x, y] = toScreen(c.lon, c.lat); if (x < -60 || y < -60 || x > vw + 60 || y > vh + 60) continue; const tw = ctx.measureText(c.n).width + 6; wxOcc.push({ id: c.id, r: [x - cs * .5, y - cs * .75, cs, cs * 1.2] }, { id: c.id, r: [x - tw / 2, y + cs * .62, tw, fs + 3] }); }
@@ -267,6 +268,7 @@ const MapView = (() => {
     for (const m of marks) { const c = CITIES[m.c]; const [x, y] = toScreen(c.lon, c.lat); if (blink || !m.blink) { if (m.t === '⚠') { const r = Math.max(10, cs * .8), px = x + cs * .9, py = y - cs * 1.5; ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py + r * .8); ctx.lineTo(px - r, py + r * .8); ctx.closePath(); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#5a1200'; ctx.stroke(); ctx.fillStyle = '#5a1200'; ctx.font = 'bold ' + (r * 1.1) + 'px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillText('!', px, py + r * .25); ctx.textBaseline = 'top'; } else if (m.t === '⚔') { const r = Math.max(8, cs * .6), px = x + cs * 1.2, py = y - cs * 1.1; ctx.save(); ctx.lineCap = 'round'; for (const [w, col] of [[5, '#301010'], [2.5, '#e8eef4']]) { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(px - r, py - r); ctx.lineTo(px + r, py + r); ctx.moveTo(px + r, py - r); ctx.lineTo(px - r, py + r); ctx.moveTo(px - r * .9, py + r * .35); ctx.lineTo(px - r * .35, py + r * .9); ctx.moveTo(px + r * .9, py + r * .35); ctx.lineTo(px + r * .35, py + r * .9); ctx.stroke(); } ctx.restore(); } else { ctx.font = (cs * 1.1) + 'px sans-serif'; ctx.fillText(m.t, x + cs, y - cs * 1.4); } } }
   }
   function castle(x, y, s, col, tier = 1) {
+    const art=UXArt.image('castle-'+tier); if(art){const d=Math.max(15,s*1.65);ctx.drawImage(art,x-d/2,y-d*.7,d,d);ctx.fillStyle='#242820';ctx.fillRect(x+d*.22,y-d*.64,2,d*.35);ctx.fillStyle=col;ctx.fillRect(x+d*.22+2,y-d*.64,d*.24,d*.16);return;}
     const u = s / 8; x = Math.round(x); y = Math.round(y);
     ctx.fillStyle = '#000'; ctx.fillRect(x - 4 * u - 1, y - 3 * u - 1, 8 * u + 2, 5.5 * u + 2);
     ctx.fillStyle = '#c8c0b0'; ctx.fillRect(x - 4 * u, y - 1 * u, 8 * u, 3.5 * u);

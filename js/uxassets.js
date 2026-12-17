@@ -1,0 +1,2 @@
+'use strict';
+const UXArt=(()=>{const root='assets/ux/',cache=new Map();function url(n){return root+n+'.svg'}function image(n,ready){let im=cache.get(n);if(!im){im=new Image();cache.set(n,im);im.src=url(n)}if(ready&&!im.complete)im.addEventListener('load',ready,{once:true});return im.complete&&im.naturalWidth?im:null}function preload(ns,ready){for(const n of ns)image(n,ready)}function icon(n){return el('img',{class:'uxicon',src:url('icon-'+n),alt:'','aria-hidden':'true'})}return {url,image,preload,icon}})();

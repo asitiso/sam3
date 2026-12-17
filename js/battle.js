@@ -435,7 +435,7 @@ const Battle = (() => {
     ctx = cv.getContext('2d');
     input(mapw);
     new ResizeObserver(() => resize(mapw)).observe(mapw); resize(mapw);
-    buildTiles(); renderSide(); loop();
+    buildTiles(); UXArt.preload(["unit-inf-0","unit-inf-1","unit-cav-0","unit-cav-1","unit-xbow-0","unit-xbow-1","unit-sxbow-0","unit-sxbow-1","unit-beast-0","unit-beast-1","unit-rattan-0","unit-rattan-1","unit-tiger-0","unit-tiger-1","unit-cata-0","unit-cata-1","unit-cbow-0","unit-cbow-1","unit-ram-0","unit-ram-1","unit-mong-0","unit-mong-1","unit-nusun-0","unit-nusun-1","unit-boat-0","unit-boat-1","unit-flag-0","unit-flag-1"],()=>{dirty=true}); renderSide(); loop();
   }
   function resize(w) { const r = w.getBoundingClientRect(); const dpr = Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, devicePixelRatio || 1); view.vw = r.width; view.vh = r.height; view.dpr = dpr; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const s1 = r.width / ((COLS + 0.5) * Math.sqrt(3)), s2 = r.height / ((ROWS - 1) * 1.5 + 2); view.base = Math.min(s1, s2); clampView(); dirty = true; }
   function clampView() { const s = view.base * view.z; view.s = s; const W = (COLS + 0.5) * Math.sqrt(3) * s, H = ((ROWS - 1) * 1.5 + 2) * s; view.ox = W <= view.vw ? (view.vw - W) / 2 : clamp(view.ox, view.vw - W, 0); view.oy = H <= view.vh ? (view.vh - H) / 2 : clamp(view.oy, view.vh - H, 0); }
@@ -567,11 +567,11 @@ const Battle = (() => {
       if (u.side === 0 && u.type === 'inf' && nb(u.x, u.y).some(([a, b]) => B.map[b][a] === 'D')) g.drawImage(tiles['u_ram0'], cx - us * .9, cy - us * .1, us * .8, us * .8);
       if (u.lead) g.drawImage(tiles['u_flag' + u.side], cx - us * .75, cy - us * .8, us * .6, us * .6);
       g.globalAlpha = (u.acted && u.side === B.side) ? 0.55 : 1;
-      g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
+      const art=UXArt.image('unit-'+u.type+'-'+u.side); if(art){const d=s*1.72;g.drawImage(art,cx-d/2,cy-d*.64,d,d);}else g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
       // 깃발
       g.fillStyle = '#000'; g.fillRect(cx + s * .35, cy - s * .85, 2, s * .9); g.fillStyle = col; g.fillRect(cx + s * .35 + 2, cy - s * .85, s * .42, s * .3); if (u.lead) { g.fillStyle = '#ffe040'; g.fillRect(cx + s * .35 + 2, cy - s * .55, s * .42, 2); }
       g.globalAlpha = 1;
-      if (u.type === 'sxbow') { g.fillStyle='#f5dc8b'; g.fillRect(cx+s*.35,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); g.fillRect(cx+s*.52,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); }
+      if (u.type === 'sxbow' && !art) { g.fillStyle='#f5dc8b'; g.fillRect(cx+s*.35,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); g.fillRect(cx+s*.52,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); }
       const hpw=s*1.1; g.fillStyle='#222'; g.fillRect(cx-hpw/2,cy-s*.92,hpw,3); g.fillStyle=u.sol/u.sol0>.5?'#9cce87':'#ec9b5d'; g.fillRect(cx-hpw/2,cy-s*.92,hpw*clamp(u.sol/Math.max(1,u.sol0),0,1),3);
       if (u.conf) { g.fillStyle = '#ff0'; g.fillText('?', cx - s * .45, cy - s * .55); }
       const label = u.sol >= 10000 ? (u.sol / 10000).toFixed(1) + '만' : String(u.sol);
