@@ -380,3 +380,20 @@ html.modern-ui{--gold:#e5c58c;--frame:#8c927f;--edge:#516056;--dim:#cbd3c6}
 
 /* Integrated domestic command desk */
 .dompanel{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto;touch-action:pan-y;font-family:system-ui,sans-serif;font-size:13px}.domtabs{display:flex;gap:4px;overflow-x:auto;touch-action:pan-x;flex:none}.domtabs .btn{min-width:70px;min-height:45px;padding:3px;white-space:nowrap}.domtabs img{width:25px;height:25px}.domstatus{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:6px;background:#293e33;border:1px solid #7a8c76;color:#eadfc5}.domstatus b{color:#e1c383}.dominputs{display:flex;flex-direction:column;gap:2px}.dominputs label{display:flex;align-items:center;justify-content:space-between}.dominputs input[type=text]{font-size:16px;width:40%;background:#1e3027;color:#f2e3c0;border:1px solid #8a9c82;padding:5px;user-select:text}.dominputs input[type=range]{height:28px}.dompresets,.domfoot{display:flex;gap:4px}.dompresets .btn,.domfoot .btn{flex:1;min-height:44px}.domofficers{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:4px}.domofficers .btn{justify-content:flex-start;min-height:57px;text-align:left;padding:3px}.domofficers .btn img{width:34px;height:42px;object-fit:cover}.domofficers .btn div{display:flex;flex-direction:column;gap:2px}.domofficers small{font-size:10px}.domofficers strong{font-size:13px}.domhint{color:#e7cb91;padding:4px}.domfoot{margin-top:5px;flex:none}@media(max-height:420px){.domtabs .btn{min-height:42px;font-size:12px}.domtabs img{width:20px;height:20px}.domofficers .btn{min-height:49px}.domofficers .btn img{width:28px;height:34px}}
+
+.orders .orderbody,.orders .orderfoot{font:14px/1.4 system-ui,sans-serif}
+.orderbody{padding:3px}
+.orders .btn{min-height:44px;padding:3px;white-space:normal}
+.orders .btn:disabled{opacity:.48}
+.cargorow,.policyrow,.orderfoot,.trooprow,.orderactions{display:grid;align-items:center;gap:6px;padding:5px 1px;border-bottom:1px solid #afbcaf44}
+.orderfoot{flex:none;grid-template-columns:1fr minmax(108px,24%);border-bottom:none}
+.cargorow{grid-template-columns:135px 1fr 46px 62px 62px}
+.cargorow input{min-width:0;width:100%;height:44px;touch-action:pan-y;accent-color:#ffcf73}
+.cargorow .btn:first-child{display:grid;grid-template-columns:auto auto;gap:2px}
+.cargorow small{grid-column:1/-1}
+.orderinfo,.cargorow strong{color:#ffda88;font-weight:bold}
+.orderinfo{padding:5px 2px}
+.policyrow{grid-template-columns:120px repeat(5,1fr)}
+.orderactions{grid-template-columns:repeat(6,1fr)}
+.trooprow{grid-template-columns:1fr repeat(2,22%)}
+@media(max-width:700px){.orders .orderbody,.orders .orderfoot{font-size:12px}.policyrow{grid-template-columns:100px repeat(5,1fr)}}

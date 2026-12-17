@@ -233,7 +233,14 @@ const MapView = (() => {
     ctx.lineWidth = Math.max(1, s * 0.6);
     for (const c of CITIES) for (const j of c.adj) if (j > c.id) {
       const [x0, y0] = toScreen(c.lon, c.lat), [x1, y1] = toScreen(CITIES[j].lon, CITIES[j].lat);
-      const water=c.w.includes(j),modern=!Main.settings.classicUI;ctx.strokeStyle=water?'rgba(53,102,139,.95)':'rgba(92,66,40,.82)';ctx.lineWidth=Math.max(1,modern?s*.9:s*.6);ctx.setLineDash(water?[Math.max(3,s*3),Math.max(2,s*2)]:[Math.max(2,s*2),Math.max(2,s*1.2)]);
+      const water=c.w.includes(j),modern=!Main.settings.classicUI;
+      if (modern && (selected===c.id || selected===j)) {
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1);
+        ctx.lineWidth=clamp(s*3,4,8); ctx.strokeStyle='rgba(37,29,17,.65)'; ctx.stroke();
+        ctx.lineWidth-=2; ctx.strokeStyle=water?'#9ae6fd':'#ffdf8e'; ctx.stroke();
+      }
+      ctx.strokeStyle=water?'rgba(53,102,139,.95)':'rgba(92,66,40,.82)';ctx.lineWidth=Math.max(1,modern?s*.9:s*.6);ctx.setLineDash(water?[Math.max(3,s*3),Math.max(2,s*2)]:[Math.max(2,s*2),Math.max(2,s*1.2)]);
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();if(!Main.settings.classicUI&&s>.85&&Math.hypot(x1-x0,y1-y0)>40){const k=water?'port':mountV((c.lon+CITIES[j].lon)/2,(c.lat+CITIES[j].lat)/2)>.7?'pass':null;const im=k&&UXArt.image('atlas-'+k);if(im){const sz=clamp(s*9,11,20);ctx.drawImage(im,(x0+x1-sz)/2,(y0+y1-sz)/2,sz,sz);}}
     }
     ctx.setLineDash([]);
@@ -256,12 +263,30 @@ const MapView = (() => {
       const f = Game.cityOwner(c.id), col = f >= 0 ? Game.factionColor(f) : '#a09070';
       if (highlight.has(c.id)) { ctx.strokeStyle = blink ? '#fff060' : '#ff8020'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, cs * 1.05, 0, 7); ctx.stroke(); }
       if (selected === c.id) { ctx.strokeStyle = blink ? '#ffffff' : '#ffe040'; ctx.lineWidth = 2.5; ctx.strokeRect(x - cs * .95, y - cs * .9, cs * 1.9, cs * 1.6); }
-      { const cc = Game.C(c.id), dev = cc ? cc.pop / 200000 + (cc.comm || 0) / 250 + (cc.def || 0) / 500 : 1; castle(x, y, cs * (dev < 1.6 ? .88 : dev > 5 ? 1.08 : 1), col, dev < 1.6 ? 0 : dev < 3.2 ? 1 : dev < 5 ? 2 : 3); } // 발전도에 따라 성의 모습이 달라진다
-      const cc=Game.G?Game.C(c.id):null,vf=Game.viewF(),kn=!!cc&&vf>=0&&Game.known(vf,c.id),mine=!!cc&&cc.f===vf&&vf>=0;let data='';if(cc&&mode==='military')data=kn?fmt(Game.citySol(c.id)):vf>=0&&Game.near(vf,c.id)?Game.approxN(Math.round(Game.citySol(c.id)/5000)*5000):'?';if(cc&&mode==='economy')data=kn?'쌀 '+fmt(cc.rice):'?';if(cc&&mode==='corps')data=mine?(cc.deleg?(cc.corps?cc.corps+'군단':'위임'):'직할'):'—';const label=c.n+(data?' · '+data:'');const tw=ctx.measureText(label).width+6;
+      { const cc = Game.G && vf0>=0 && Game.known(vf0,c.id) ? Game.C(c.id) : null, dev = cc ? cc.pop / 200000 + (cc.comm || 0) / 250 + (cc.def || 0) / 500 : 1; castle(x, y, cs * (dev < 1.6 ? .88 : dev > 5 ? 1.08 : 1), col, dev < 1.6 ? 0 : dev < 3.2 ? 1 : dev < 5 ? 2 : 3); } // 발전도에 따라 성의 모습이 달라진다
+      const cc=Game.G?Game.C(c.id):null,vf=Game.viewF(),kn=!!cc&&vf>=0&&Game.known(vf,c.id),mine=!!cc&&cc.f===vf&&vf>=0;let data='';if(cc&&mode==='military')data=kn?fmt(Game.citySol(c.id)):vf>=0&&Game.near(vf,c.id)?Game.approxN(Math.round(Game.citySol(c.id)/5000)*5000):'?';if(cc&&mode==='economy')data=kn?'쌀 '+fmt(cc.rice):'?';if(cc&&mode==='corps')data=mine?(cc.deleg?(cc.corps?cc.corps+'군단':'위임'):'직할'):'—';const label=c.n+(data?' · '+data:'');const tw=ctx.measureText(label).width+12;
       labels.push({id:c.id,x,y,w:tw,h:fs+5,gap:cs*.72,label,f,priority:(selected===c.id?100:highlight.has(c.id)?70:mine?40:0)+(Game.G&&Game.G.cur===c.id?30:0)});if(cc&&mine&&mode==='military'&&CITIES[c.id].adj.some(j=>Game.cityOwner(j)>=0&&Game.cityOwner(j)!==vf0&&!Game.isAlly(vf0,Game.cityOwner(j)))&&Game.citySol(c.id)<5000){const im=UXArt.image('map-front');if(im)ctx.drawImage(im,x+cs*.55,y-cs*.8,cs*.8,cs*.8);}
       if (wxOn_) { const w = wxOf(c.id); if (w) { const sl = wxSlot(c, x, y); if (sl) { ctx.fillStyle = 'rgba(8,10,34,.72)'; ctx.fillRect(sl.r[0], sl.r[1], sl.r[2], sl.r[3]); ctx.drawImage(wxIcon(w), sl.r[0] + 1, sl.r[1] + 1, sl.S, sl.S); } } }
     }
-    labelHits=MapLabels.layout(labels,vw,vh);const byId=new Map(labels.map(a=>[a.id,a]));for(const r of labelHits){const a=byId.get(r.id);ctx.fillStyle=a.id===selected?'#705d35':'rgba(20,35,32,.9)';ctx.fillRect(r.x,r.y,r.w,r.h);ctx.fillStyle=a.f>=0?'#fff1d6':'#d8d0b8';ctx.fillText(a.label,r.x+r.w/2,r.y+2,r.w-3);}const compass=UXArt.image('atlas-compass');if(compass&&!Main.settings.classicUI&&vw>350){ctx.globalAlpha=.75;ctx.drawImage(compass,vw-37,53,30,30);ctx.globalAlpha=1;}
+    const obstacles=wxPlaced.map(([x,y,w,h])=>({x,y,w,h}));
+    const compass=!Main.settings.classicUI && vw>350 && UXArt.image('atlas-compass');
+    if(compass) obstacles.push({x:vw-37,y:53,w:30,h:30});
+    labelHits=MapLabels.layout(labels,vw,vh,obstacles);
+    const byId=new Map(labels.map(a=>[a.id,a]));
+    for(const r of labelHits) {
+      const a=byId.get(r.id), focus=a.id===selected || highlight.has(a.id);
+      ctx.fillStyle=focus?'#624725':'rgba(16,32,30,.94)';
+      ctx.fillRect(r.x,r.y,r.w,r.h);
+      ctx.fillStyle=a.f>=0?Game.factionColor(a.f):'#ad9f85';
+      ctx.fillRect(r.x+1,r.y+1,3,r.h-2);
+      if(focus) {
+        ctx.lineWidth=1.5; ctx.strokeStyle='#ffdf8e';
+        ctx.strokeRect(r.x,r.y,r.w,r.h);
+      }
+      ctx.fillStyle=a.f>=0?'#fff1d6':'#d8d0b8';
+      ctx.fillText(a.label,r.x+r.w/2+2,r.y+2,r.w-7);
+    }
+    if(compass){ctx.globalAlpha=.75;ctx.drawImage(compass,vw-37,53,30,30);ctx.globalAlpha=1;}
     // 천자 소재 ★ / 밀정 👁
     { const G = Game.G; if (G) { ctx.font = (cs * .95) + 'px sans-serif'; if (G.emperor >= 0) { const c = CITIES[G.emperor]; const [x, y] = toScreen(c.lon, c.lat); ctx.fillStyle = '#ffe040'; ctx.fillText('★', x - cs * 1.1, y - cs * 1.1); } const vf = Game.viewF(); if (vf >= 0 && G.spies) for (const k in G.spies) { const [f, cid] = k.split('-').map(Number); if (f !== vf) continue; const c = CITIES[cid]; const [x, y] = toScreen(c.lon, c.lat); { const ex = x + cs * 1.3, ey = y - cs * .8; ctx.save(); ctx.fillStyle = '#f4f4f4'; ctx.strokeStyle = '#202020'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ex, ey, cs * .45, cs * .27, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#1e4a98'; ctx.beginPath(); ctx.arc(ex, ey, cs * .15, 0, 7); ctx.fill(); ctx.restore(); } } } }
     { const now = performance.now(); flies = flies.filter(f => now - f.t0 < f.dur + 100); for (const f of flies) { const p = clamp((now - f.t0) / f.dur, 0, 1); const A = CITIES[f.a], Bc = CITIES[f.b]; const [x1, y1] = toScreen(A.lon, A.lat), [x2, y2] = toScreen(Bc.lon, Bc.lat); const x = x1 + (x2 - x1) * p, y = y1 + (y2 - y1) * p - Math.sin(p * Math.PI) * cs * 1.2; const sz = cs * 2.2; ctx.imageSmoothingEnabled = false; ctx.save(); if (x2 < x1) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); } ctx.drawImage(sprite(f.kind, f.col), x - sz / 2, y - sz / 2 - ((Math.floor(now / 120) & 1) ? 1 : 0), sz, sz); ctx.restore(); } }

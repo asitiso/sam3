@@ -33,12 +33,19 @@ const Cmd = (() => {
     return r ? r[0].id : null;
   }
   // ===================== 군사 =====================
+  const draftLimit = (c,o) => Math.floor(Math.min(Game.maxSol(o)-o.sol, c.pop/20, c.gold*10)/100)*100;
+  const trained = o => Math.min(100,o.tr+Math.round(6+S(o,'l')/10+S(o,'w')/20));
   async function military(cid) {
-    const v = await UI.menu('군사', [
-      { label: '출진', value: 'war', sub: '전쟁' }, { label: '이동', value: 'move', sub: '부대 이동' }, { label: '징병', value: 'draft' },
-      { label: '훈련', value: 'train' }, { label: '배분', value: 'dist', sub: '병사 재배치' }, { label: '수송', value: 'trans', sub: '금·쌀' }, { label: '진형 훈련', value: 'drill', sub: '진형 숙련도' }, { label: '병기 보급', value: 'supply', sub: '인접 도시에서 모음' }], { cols: 3 });
-    if (v === 'war') return war(cid); if (v === 'move') return move(cid); if (v === 'draft') return draft(cid);
-    if (v === 'train') return train(cid); if (v === 'dist') return dist(cid); if (v === 'trans') return trans(cid); if (v === 'drill') return drill(cid); if (v === 'supply') return supply(cid);
+    const plan = await Orders.military(cid,avail(cid),draftLimit,trained);
+    if (!plan) return;
+    const {key,o,ready} = plan;
+    if (key === 'all') {
+      if (await UI.confirm(ready.map(x=>x.n).join(' · ')+'\n'+ready.length+'명의 행동을 사용해 훈련합니까?')) return train(cid,ready);
+      return;
+    }
+    if (key === 'draft') return draft(cid,o);
+    if (key === 'train') return train(cid,o ? [o] : null);
+    return ({war,move,trans,dist,drill,supply})[key](cid);
   }
   // 61차: 출진 직전 아군 대 적 전력 비교 (정보가 없는 적은 대략값)
   function cmpText(offs, t, f, jd) {
@@ -101,8 +108,9 @@ const Cmd = (() => {
     const offs = await pickOff(cid, '이동할 무장', { multi: true, max: 10 }); if (!offs) return;
     const all = Game.serving(cid);
     if (offs.length >= all.length) { if (!await UI.confirm(CITIES[cid].n + '을(를) 비우고 모두 이동합니까? (도시는 무주지가 됩니다)')) return; }
-    const gold = await UI.number('함께 옮길 금', { min: 0, max: c.gold, value: 0, step: 10 }); if (gold === null) return;
-    const rice = await UI.number('함께 옮길 쌀', { min: 0, max: c.rice, value: 0, step: 100 }); if (rice === null) return;
+    const plan = await Orders.cargo(cid,t,offs);
+    if (!plan) return;
+    const {gold,rice} = plan;
     const T = C(t);
     if (T.f < 0) { T.f = f; T.gov = -1; T.strat = -1; MapView.invalidate(); }
     for (const o of offs) { o.city = t; done(o); }
@@ -113,22 +121,21 @@ const Cmd = (() => {
     Audio8.sfx('march'); await MapView.fly(cid, t, 'army', Game.factionColor(C(t).f >= 0 ? C(t).f : f)); await msg(offs.map(o => o.n).join(', ') + ' 이(가) ' + CITIES[t].n + '(으)로 이동했습니다.');
     if (C(cid).f !== f) Main.endTurn();
   }
-  async function draft(cid) {
+  async function draft(cid, selected) {
     const c = C(cid);
-    const o = await pickOff(cid, '징병할 무장', { filter: o => o.sol < Game.maxSol(o) }); if (!o) return;
-    const room = Game.maxSol(o) - o.sol, byPop = Math.floor(c.pop / 20), byGold = Math.floor(c.gold * 10);
-    const mx = Math.floor(Math.min(room, byPop, byGold) / 100) * 100;
+    const o = selected || await pickOff(cid, '징병할 무장', { filter: o => o.sol < Game.maxSol(o) }); if (!o) return;
+    const mx = draftLimit(c,o);
     if (mx < 100) { await msg('징병할 수 없습니다. (금 또는 인구 부족)'); return; }
-    const n = await UI.number(o.n + ' 부대 징병', { min: 100, max: mx, value: Math.min(mx, 2000), step: 100, unit: '명', text: '병사 10명당 금 1. 최대 병력 ' + fmt(Game.maxSol(o)), extra: v => '비용 금 ' + fmt(Math.ceil(v / 10)) + ' / 민충 -' + Math.ceil(v / c.pop * 300) });
+    const n = await UI.number(o.n + ' 부대 징병', { min: 100, max: mx, value: Math.min(mx, 2000), step: 100, unit: '명', text: '병사 10명당 금 1. 최대 병력 ' + fmt(Game.maxSol(o)), extra: v => '비용 금 ' + fmt(Math.ceil(v / 10)) + ' / 민충 -' + Math.min(c.loy, Math.ceil(v / (c.pop-v) * 300)) });
     if (n === null) return;
     c.gold -= Math.ceil(n / 10); c.pop -= n; c.loy = Math.max(0, c.loy - Math.ceil(n / c.pop * 300));
     o.tr = Math.round((o.tr * o.sol + 30 * n) / (o.sol + n)); o.sol += n; done(o);
     Audio8.sfx('coin'); await msg(o.n + ' 부대에 병사 ' + fmt(n) + '명을 징병했습니다.', o);
   }
-  async function train(cid) {
-    const offs = await pickOff(cid, '훈련할 무장 (복수 선택)', { multi: true, filter: o => o.sol > 0 && o.tr < 100, none: '훈련할 부대가 없습니다.' }); if (!offs) return;
+  async function train(cid, selected) {
+    const offs = selected || await pickOff(cid, '훈련할 무장 (복수 선택)', { multi: true, filter: o => o.sol > 0 && o.tr < 100, none: '훈련할 부대가 없습니다.' }); if (!offs) return;
     const res = [];
-    for (const o of offs) { const d = Math.round(6 + S(o, 'l') / 10 + S(o, 'w') / 20); o.tr = Math.min(100, o.tr + d); done(o); res.push(o.n + ' 훈련 ' + o.tr); }
+    for (const o of offs) { o.tr = trained(o); done(o); res.push(o.n + ' 훈련 ' + o.tr); }
     Audio8.sfx('ok'); await msg('훈련 완료\n' + res.join('\n'));
   }
   // 병기 보급: 인접한 아군 도시들에서 한 종류의 병기를 이 도시(전선·출진 도시)로 모아 온다 (기당 금 20, 보관 한도 12기, 인접 도시 간이라 파손 없음)
@@ -177,23 +184,16 @@ const Cmd = (() => {
     if (!own.length) { await msg('수송할 아군 도시가 없습니다.'); return; }
     const t = pre && pre.to != null && own.includes(pre.to) ? pre.to : await pickCity('수송할 도시', own, null, 'auto'); if (t === null) return;
     const o = pre && pre.auto ? (avail(cid).filter(x => x.role !== 'r')[0] || avail(cid)[0]) : await pickOff(cid, '수송 책임자' + (pre ? ' (' + CITIES[cid].n + ' → ' + CITIES[t].n + ')' : '')); if (!o) return false;
-    const gold = pre ? 0 : await UI.number('수송할 금', { min: 0, max: c.gold, value: 0, step: 10 }); if (gold === null) return;
-    const rice = pre && pre.auto ? Math.min(c.rice, pre.rice) : await UI.number('수송할 쌀', { min: 0, max: c.rice, value: pre && pre.rice ? Math.min(c.rice, Math.max(0, pre.rice)) : 0, step: 100 }); if (rice === null) return;
+    const plan = pre?.auto ? {gold:0,rice:Math.min(c.rice,pre.rice),mv:{}} : await Orders.cargo(cid,t,null,pre);
+    if (!plan) return;
+    const {gold,rice,mv} = plan;
     const dist = CITIES[cid].adj.includes(t) ? 0 : 0.05;
-    // 병기 수송: 보유한 병기를 함께 보낸다 (도착지 보관 한도 12기, 수전 병기는 물가 도시로만, 먼 길이면 일부 파손)
-    const E = War.eng(c), ET = War.eng(C(t)), mv = {}, lostW = {};
-    if (!(pre && pre.auto) && Object.keys(War.WPN).some(k => E[k] > 0) && await UI.confirm('병기도 함께 수송합니까?')) {
-      for (const k of Object.keys(War.WPN)) {
-        if (E[k] < 1) continue; if (War.WPN[k].sea && !CITIES[t].w.length) continue;
-        const mx = Math.min(E[k], 12 - ET[k]); if (mx < 1) continue;
-        const n = await UI.number(War.WPN[k].n + ' 수송 (보유 ' + E[k] + ' / 도착지 ' + ET[k] + ')', { min: 0, max: mx, value: 0, step: 1 }); if (n === null) return; if (n > 0) mv[k] = n;
-      }
-    }
+    const E = War.eng(c), ET = War.eng(C(t)), lostW = {};
     for (const k in mv) { let ok = mv[k]; if (dist) { ok = 0; for (let i = 0; i < mv[k]; i++) if (!chance(0.1)) ok++; } lostW[k] = mv[k] - ok; E[k] -= mv[k]; ET[k] = Math.min(12, ET[k] + ok); }
     c.gold -= gold; c.rice -= rice; C(t).gold += Math.floor(gold * (1 - dist)); C(t).rice += Math.floor(rice * (1 - dist)); done(o);
     if (pre && pre.auto) { Audio8.sfx('coin'); return true; }
     Audio8.sfx('march'); await MapView.fly(cid, t, 'cart', '#fff', 1100);
-    Audio8.sfx('coin'); await msg(CITIES[t].n + '(으)로 금 ' + fmt(gold) + ', 쌀 ' + fmt(rice) + '을 수송했습니다.' + (Object.keys(mv).length ? '\n병기: ' + Object.keys(mv).map(k => War.WPN[k].n + ' ' + (mv[k] - lostW[k]) + '기').join(', ') + (Object.values(lostW).some(v => v) ? ' (파손 ' + Object.values(lostW).reduce((a, b) => a + b, 0) + '기)' : '') : '') + (dist ? '\n(먼 길이라 일부 손실이 있었습니다)' : ''), o);
+    Audio8.sfx('coin'); await msg(CITIES[t].n + ' 도착 · 금 ' + fmt(Math.floor(gold*(1-dist))) + ', 쌀 ' + fmt(Math.floor(rice*(1-dist))) + (Object.keys(mv).length ? '\n병기: ' + Object.keys(mv).map(k => War.WPN[k].n + ' ' + (mv[k] - lostW[k]) + '기').join(', ') + (Object.values(lostW).some(v => v) ? ' (파손 ' + Object.values(lostW).reduce((a, b) => a + b, 0) + '기)' : '') : '') + (dist ? '\n(먼 길이라 일부 손실이 있었습니다)' : ''), o);
   }
   // 일괄 수송(45차): 부족한 직할 도시마다 쌀이 남는 인접 도시를 골라 계획을 세우고, 요약을 보여 준 뒤 기존 수송 명령(trans, auto 인자)으로 하나씩 실행한다
   function shipPlan(f, mode) {
@@ -982,15 +982,25 @@ const Cmd = (() => {
       if (top === 't') { sel = await UI.table('도시 선택 (여러 개 선택 가능)', [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'k', label: '군단', f: c => c.corps ? c.corps + '군단' : '-' }, { k: 'd', label: '방침', f: c => PN[c.deleg] || '균형' }, { k: 'r', label: '범위', f: c => RN[c.dgx && c.dgx.range] || '자유' }, { k: 't', label: '목표', f: tn }, { k: 's', label: '병력', f: c => fmt(Game.citySol(c.id)) }], del, { multi: true }); if (!sel || !sel.length) continue; }
       else sel = del.filter(c => (c.corps || 0) === +top.slice(1));
       const lab = top === 't' ? sel.map(c => CITIES[c.id].n).slice(0, 4).join('·') + (sel.length > 4 ? ' 외 ' + (sel.length - 4) : '') : KN(+top.slice(1));
-      const w = await UI.menu('변경 항목 — ' + lab + ' (' + sel.length + '개 도시)', [{ label: '군단 배정', value: 'corps', sub: '제1~4군단 / 편성 해제' }, { label: '방침', value: 'pol', sub: '균형·내정·군비·방어' }, { label: '출진 범위', value: 'rng', sub: '자유·약한 이웃·방어 한정·금지' }, { label: '세부 지시', value: 'opt', sub: '병기·탐색·징병·비축' }, { label: '출진 목표', value: 'tgt', sub: top === 't' || top === 'k0' ? '공략 우선 도시·세력' : '군단 전체의 공략 우선 도시·세력' }, ...(top !== 't' && top !== 'k0' ? [{ label: '군단장 임명', value: 'cmdr', sub: '능력이 위임 출진 판단에 반영' }, { label: '군단장 대리', value: 'dep', sub: '군단장 부재 시 대신 이끔 (자동: 통솔 최고)' }, { label: '병력 재배치', value: 'mv', sub: '군단 안 후방 병력을 전선 도시로' }, { label: '군량 보급선 ' + (supOn(sel[0].f, +top.slice(1)) ? '● 켬' : '○ 끔'), value: 'sup', sub: '군단 안 군량을 전선 도시로 자동 수송 (손실 10~20%)' }] : [])], { cols: 1 }); if (!w) continue;
+      const w = await UI.menu('변경 항목 — ' + lab + ' (' + sel.length + '개 도시)', [{ label: '군단·방침 일괄 설정', value: 'plan', sub: '군단 배정 · 방침 · 출진 범위 · 세부 지시' }, { label: '출진 목표', value: 'tgt', sub: top === 't' || top === 'k0' ? '공략 우선 도시·세력' : '군단 전체의 공략 우선 도시·세력' }, ...(top !== 't' && top !== 'k0' ? [{ label: '군단장 임명', value: 'cmdr', sub: '능력이 위임 출진 판단에 반영' }, { label: '군단장 대리', value: 'dep', sub: '군단장 부재 시 대신 이끔 (자동: 통솔 최고)' }, { label: '병력 재배치', value: 'mv', sub: '군단 안 후방 병력을 전선 도시로' }, { label: '군량 보급선 ' + (supOn(sel[0].f, +top.slice(1)) ? '● 켬' : '○ 끔'), value: 'sup', sub: '군단 안 군량을 전선 도시로 자동 수송 (손실 10~20%)' }] : [])], { cols: 1 }); if (!w) continue;
       if (w === 'cmdr') { await corpCmdrPick(sel, +top.slice(1)); }
       else if (w === 'dep') { await corpDepPick(sel, +top.slice(1)); }
       else if (w === 'sup') { const FF = Game.F(sel[0].f), k = +top.slice(1); FF.corp = FF.corp || {}; const p = FF.corp[k] = FF.corp[k] || {}; if (p.sup === false) delete p.sup; else p.sup = false; UI.toast(KN(k) + ' 군량 보급선 ' + (p.sup === false ? '끔' : '켬')); }
       else if (w === 'mv') { await corpMove(sel[0].f, +top.slice(1)); }
-      else if (w === 'corps') { const n = await UI.menu('군단 배정', [1, 2, 3, 4].map(k => ({ label: KN(k), value: k })).concat([{ label: '편성 해제', value: 0 }]), { cols: 2 }); if (n === null || n === undefined) continue; for (const c of sel) { if (n) c.corps = n; else delete c.corps; } UI.toast(n ? KN(n) + ' 편성: ' + sel.length + '개 도시' : '편성 해제'); }
-      else if (w === 'pol') { const p = await UI.menu('위임 방침', Object.keys(PN).map(k => ({ label: PN[k], value: k })), { cols: 2 }); if (!p) continue; for (const c of sel) c.deleg = p; UI.toast('방침 ' + PN[p] + ': ' + sel.length + '개 도시'); }
-      else if (w === 'rng') { const p = await UI.menu('출진 범위', [{ label: '자유', value: 'free' }, { label: '약한 이웃만', value: 'weak' }, { label: '방어 한정', value: 'def' }, { label: '출진 금지', value: 'none' }], { cols: 2 }); if (!p) continue; for (const c of sel) { c.dgx = c.dgx || {}; if (p === 'free') delete c.dgx.range; else c.dgx.range = p; } UI.toast('출진 범위 변경: ' + sel.length + '개 도시'); }
-      else if (w === 'opt') { const p = await UI.menu('세부 지시 (첫 도시 기준으로 켜고 끔)', OPT.map(([k, n]) => ({ label: ((sel[0].dgx && sel[0].dgx[k]) ? '✔ ' : '　') + n, value: k })), { cols: 2 }); if (!p) continue; const on = !(sel[0].dgx && sel[0].dgx[p]); for (const c of sel) { c.dgx = c.dgx || {}; c.dgx[p] = on; } UI.toast(OPT.find(x => x[0] === p)[1] + (on ? ' 켬' : ' 끔') + ': ' + sel.length + '개 도시'); }
+      else if (w === 'plan') {
+        const changes = await Orders.policy(sel,lab,PN,RN,OPT);
+        if (!changes) continue;
+        for (const c of sel) for (const [key,v] of changes) {
+          if (key === 'corps') { if (v) c.corps=v; else delete c.corps; }
+          else if (key === 'deleg') c.deleg=v;
+          else {
+            c.dgx = c.dgx || {};
+            if (key === 'range' && v === 'free') delete c.dgx.range;
+            else c.dgx[key]=v;
+          }
+        }
+        UI.toast(sel.length+'개 도시 · '+changes.size+'개 지시 변경');
+      }
       else {
         const B = new Map(); for (const c of sel) for (const j of new Set([...CITIES[c.id].adj, ...CITIES[c.id].w])) { const T = C(j); if (T.f >= 0 && T.f !== c.f && !Game.isAlly(c.f, T.f)) B.set(j, T.f); }
         if (!B.size) { await msg('고른 도시와 맞닿은 공략할 적 도시가 없습니다.'); continue; }
