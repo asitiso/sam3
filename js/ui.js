@@ -116,7 +116,7 @@ const UI = (() => {
       if (opts.cols) list.style.gridTemplateColumns = 'repeat(' + (opts.cols >= 4 && innerWidth < 960 && items.some(x => x.sub) ? 3 : opts.cols) + ',1fr)'; // 좁은 화면에서는 부제가 있는 4열 메뉴를 3열로
       const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, list), { title, noClose: opts.cancel === false, style: { width: opts.width || (opts.cols >= 3 && items.some(x => x.sub) ? 'min(100%,44em)' : 'min(100%,34em)') }, tapClose: opts.cancel === false ? null : () => { h.close(); res(null); } });
       for (const it of items) {
-        const b = btn([it.label, it.sub ? el('small', {}, it.sub) : null], () => { h.close(); res(it.value); }, it.cls || '');
+        const b = btn([it.art ? el('img',{class:'choiceart',src:it.art,alt:''}) : null, it.label, it.sub ? el('small', {}, it.sub) : null], () => { h.close(); res(it.value); }, it.cls || '');
         if (it.disabled) b.disabled = true;
         list.append(b);
       }

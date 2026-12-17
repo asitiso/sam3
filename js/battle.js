@@ -209,15 +209,7 @@ const War = (() => {
 const Battle = (() => {
   let COLS = 17, ROWS = 11;
   // 화면비에 맞춰 전장 크기를 정한다 (4:3은 세로로, 초광폭은 가로로 확장 → 항상 화면을 가득 채움)
-  function fitGrid() {
-    const fs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const sideW = clamp(innerWidth * 0.3, 14 * fs, 24 * fs), aw = Math.max(200, innerWidth - sideW), ah = Math.max(150, innerHeight - 2.3 * fs);
-    let cols = 17, rows = 11;
-    const s1 = aw / ((cols + 0.5) * Math.sqrt(3)), s2 = ah / ((rows - 1) * 1.5 + 2);
-    if (s1 < s2) { rows = clamp(Math.floor((ah / s1 - 2) / 1.5 + 1), 11, 23); }
-    else { cols = clamp(Math.floor(aw / (s2 * Math.sqrt(3)) - 0.5), 17, 25); }
-    COLS = cols; ROWS = rows;
-  }
+  function fitGrid() { COLS=17; ROWS=11; } // 전술 규칙은 화면 크기가 아닌 고정 전장에 의해 결정
   const TER = { P: { n: '평지', cost: [1, 1, 1], def: 1.0, burn: .22 }, G: { n: '초원', cost: [1, 1, 1], def: 1.0, burn: .38 }, F: { n: '숲', cost: [2, 3, 2], def: 1.2, burn: .5 }, M: { n: '산', cost: [3, 5, 3], def: 1.4, burn: .08 }, W: { n: '강', cost: [3, 4, 3], def: .9, burn: 0 }, B: { n: '다리', cost: [1, 1, 1], def: 1.0, burn: .1 }, L: { n: '성벽', cost: [99, 99, 99], def: 2, burn: 0 }, D: { n: '성문', cost: [1, 1, 1], def: 1.6, burn: .05 }, K: { n: '본성', cost: [1, 1, 1], def: 1.9, burn: 0 }, T: { n: '성내', cost: [1, 1, 1], def: 1.35, burn: .15 }, V: { n: '마을', cost: [1, 1, 1], def: 1.2, burn: .35 } };
   // ===== 전투 진형 (중기 시스템, 원작 구성) : 어린 > 방진 > 학익 > 어린 =====
   const FORMS = { 어린: { d: '근접 공격 +8%', beat: '방진' }, 방진: { d: '받는 피해 -8%', beat: '학익' }, 학익: { d: '원거리 공격 +10%', beat: '어린' }, 장사: { d: '약점도 강점도 없음', beat: null } };
@@ -240,7 +232,7 @@ const Battle = (() => {
   async function pickForm(cid, myOffs, foeForm, title) { // 군사가 적 진형을 추측해 조언
     const c = Game.C(cid), st = c && c.strat >= 0 ? Game.O(c.strat) : null; let hint = '';
     if (st) { const acc = Math.min(.95, .5 + st.i / 220); const guess = chance(acc) ? foeForm : Object.keys(FORMS)[rnd(0, 3)]; hint = '\n군사 ' + st.n + ': 적은 「' + FN(guess) + '」을 펼칠 듯합니다. ' + (guess !== '장사' ? '「' + FN(counterOf(guess)) + '」이 유리합니다.' : '특별히 유리한 진은 없습니다.') + ' (정확도 약 ' + Math.round(acc * 100) + '%)'; }
-    const v = await UI.menu(title + ' 진형 선택', Object.keys(FORMS).map(k => ({ label: FN(k), sub: (k === '장사' ? '' : '숙련 ' + War.drillOf(c ? c.f : -1, k) + ' · ') + FORMS[k].d + (FORMS[k].beat ? ' · ' + FN(FORMS[k].beat) + '에 유리' : ''), value: k })), { cols: 2, text: '상성: 어린진 > 방진 > 학익진 > 어린진 (유리한 쪽 공격 +10%)' + hint, cancel: false });
+    const v = await UI.menu(title + ' 진형 선택', Object.keys(FORMS).map(k => ({ art: UXArt.url('formation-'+({어린:'wedge',학익:'wing',방진:'square',장사:'column'}[k])), label: FN(k), sub: (k === '장사' ? '' : '숙련 ' + War.drillOf(c ? c.f : -1, k) + ' · ') + FORMS[k].d + (FORMS[k].beat ? ' · ' + FN(FORMS[k].beat) + '에 유리' : ''), value: k })), { cols: 2, text: '상성: 어린진 > 방진 > 학익진 > 어린진 (유리한 쪽 공격 +10%)' + hint, cancel: false });
     return v || '장사';
   }
   const TYPE = { inf: { n: '보병', mp: 6, atk: 1, ci: 0 }, cav: { n: '기병', mp: 8, atk: 1.25, ci: 1 }, xbow: { n: '노병', mp: 5, atk: .9, ci: 2, range: 2 }, sxbow: { n: '강노병', mp: 5, atk: 1.05, ci: 2, range: 3 }, beast: { n: '맹수병', mp: 7, atk: 1.3, ci: 0 }, rattan: { n: '등갑병', mp: 6, atk: 1.05, ci: 0 }, tiger: { n: '호표기', mp: 8, atk: 1.2, ci: 1 }, cata: { n: '투석기', mp: 3, atk: 1.0, ci: 0, range: 3 }, cbow: { n: '연노', mp: 4, atk: 1.4, ci: 2, range: 3 }, ram: { n: '충차', mp: 5, atk: .75, ci: 0 }, mong: { n: '몽충', mp: 5, atk: 1.1, ci: 0 }, nusun: { n: '누선', mp: 4, atk: 1.3, ci: 0, range: 2 } };
@@ -429,18 +421,20 @@ const Battle = (() => {
     const scr = $('#battle'); scr.innerHTML = ''; scr.classList.remove('hidden'); $('#main').classList.add('hidden');
     topbar = el('div', { class: 'topbar' });
     const mapw = el('div', { class: 'bmap' }); cv = el('canvas', { class: 'px' }); mapw.append(cv);
-    mapw.append(el('div', { class: 'mapctl' }, UI.btn('＋', () => { view.z = clamp(view.z * 1.25, 1, 3); clampView(); dirty = true; }), UI.btn('－', () => { view.z = clamp(view.z / 1.25, 1, 3); clampView(); dirty = true; })));
+    mapw.append(el('div', { class: 'mapctl' }, UI.btn('＋', () => { view.z = clamp(view.z * 1.25, 1, 3); clampView(); dirty = true; }), UI.btn('－', () => { view.z = clamp(view.z / 1.25, 1, 3); clampView(); dirty = true; }), UI.btn('전체',()=>{view.z=1;clampView();dirty=true;})));
     side = el('div', { class: 'bside' });
     scr.append(topbar, el('div', { class: 'bbody' }, mapw, side));
     ctx = cv.getContext('2d');
     input(mapw);
     new ResizeObserver(() => resize(mapw)).observe(mapw); resize(mapw);
-    buildTiles(); UXArt.preload(["unit-inf-0","unit-inf-1","unit-cav-0","unit-cav-1","unit-xbow-0","unit-xbow-1","unit-sxbow-0","unit-sxbow-1","unit-beast-0","unit-beast-1","unit-rattan-0","unit-rattan-1","unit-tiger-0","unit-tiger-1","unit-cata-0","unit-cata-1","unit-cbow-0","unit-cbow-1","unit-ram-0","unit-ram-1","unit-mong-0","unit-mong-1","unit-nusun-0","unit-nusun-1","unit-boat-0","unit-boat-1","unit-flag-0","unit-flag-1"],()=>{dirty=true}); renderSide(); loop();
+    buildTiles(); terrainLayer=null; terrainKey=''; UXArt.preload(["unit-inf-0","unit-inf-1","unit-cav-0","unit-cav-1","unit-xbow-0","unit-xbow-1","unit-sxbow-0","unit-sxbow-1","unit-beast-0","unit-beast-1","unit-rattan-0","unit-rattan-1","unit-tiger-0","unit-tiger-1","unit-cata-0","unit-cata-1","unit-cbow-0","unit-cbow-1","unit-ram-0","unit-ram-1","unit-mong-0","unit-mong-1","unit-nusun-0","unit-nusun-1","unit-boat-0","unit-boat-1","unit-flag-0","unit-flag-1"],()=>{dirty=true});
+    UXArt.preload(Object.keys(TER).map(t=>terrainName(t)),()=>{terrainKey='';dirty=true});
+    UXArt.preload(['attack','fire','arrow','dust','rally','gate'].map(k=>'fx-'+k),()=>{dirty=true}); renderSide(); loop();
   }
   function resize(w) { const r = w.getBoundingClientRect(); const dpr = Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, devicePixelRatio || 1); view.vw = r.width; view.vh = r.height; view.dpr = dpr; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const s1 = r.width / ((COLS + 0.5) * Math.sqrt(3)), s2 = r.height / ((ROWS - 1) * 1.5 + 2); view.base = Math.min(s1, s2); clampView(); dirty = true; }
   function clampView() { const s = view.base * view.z; view.s = s; const W = (COLS + 0.5) * Math.sqrt(3) * s, H = ((ROWS - 1) * 1.5 + 2) * s; view.ox = W <= view.vw ? (view.vw - W) / 2 : clamp(view.ox, view.vw - W, 0); view.oy = H <= view.vh ? (view.vh - H) / 2 : clamp(view.oy, view.vh - H, 0); }
   const hc = (x, y) => [view.ox + view.s * Math.sqrt(3) * (x + 0.5 + 0.5 * (y & 1)), view.oy + view.s * (1 + 1.5 * y)];
-  function focusUnit(u) { if (!u) return; const [x,y] = hc(u.x,u.y); view.ox += view.vw/2-x; view.oy += view.vh/2-y; clampView(); dirty = true; }
+  function focusUnit(u) { if (!u) return; const target=clamp(Math.max(view.z,38/(Math.sqrt(3)*view.base)),1,3);if(target>view.z){view.z=target;clampView();} const [x,y] = hc(u.x,u.y); view.ox += view.vw/2-x; view.oy += view.vh/2-y; clampView(); dirty = true; }
   function nextUnit() { if (!isHumanTurn() || B.mode === 'target') return; const units = B.units.filter(u => u.alive && u.side === B.side && !u.acted); if (!units.length) return; const u = units[(units.indexOf(B.sel)+1)%units.length]; if (B.undo && B.undo.u !== u) B.undo = null; B.sel=u; B.inspect=null; B.reach=!u.moved && !u.conf ? reachable(u) : null; B.mode='act'; focusUnit(u); renderSide(); }
   function input(w) {
     const ptrs = new Map(); let st = null, moved = false, pin = null;
@@ -528,11 +522,24 @@ const Battle = (() => {
   // ---------- 그리기 ----------
   let fr = 0, lastT = 0;
   function loop(t = 0) { if (!B || B.over && B.closed) return; requestAnimationFrame(loop); if (t - lastT > 220) { lastT = t; fr++; dirty = true; } if (B.anim.length || (B.fxs && B.fxs.length)) dirty = true; if (dirty) { dirty = false; draw(t); } }
+  let terrainLayer=null, terrainKey='';
+  function terrainName(t){return 'terrain-'+({봄:'spring',여름:'summer',가을:'autumn',겨울:'winter'}[B.season]||'summer')+'-'+t;}
+  function drawTerrain(g,tw,th){
+    const key=[cv.width,cv.height,view.ox,view.oy,view.s,B.season,B.map.map(r=>r.join('')).join('/')].join('|');
+    if(!terrainLayer||terrainKey!==key){
+      if(!terrainLayer)terrainLayer=document.createElement('canvas');
+      terrainLayer.width=cv.width;terrainLayer.height=cv.height;const q=terrainLayer.getContext('2d');
+      q.setTransform(view.dpr,0,0,view.dpr,0,0);q.fillStyle='#182a24';q.fillRect(0,0,view.vw,view.vh);q.imageSmoothingEnabled=true;
+      for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const [cx,cy]=hc(x,y);if(cx+tw<0||cy+th<0||cx-tw>view.vw||cy-th>view.vh)continue;const t=B.map[y][x], art=UXArt.image(terrainName(t));q.drawImage(art||tiles[t+((x*7+y*13)%3)],cx-tw/2,cy-th/2,tw,th);}
+      terrainKey=key;
+    }
+    g.drawImage(terrainLayer,0,0,view.vw,view.vh);
+  }
   function draw(t) {
     const g = ctx; g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); g.imageSmoothingEnabled = false;
     g.fillStyle = '#101810'; g.fillRect(0, 0, view.vw, view.vh);
     const s = view.s, tw = s * Math.sqrt(3) + 1, th = s * 2 + 1;
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const [cx, cy] = hc(x, y); g.drawImage(tiles[B.map[y][x] + ((x * 7 + y * 13) % 3)], cx - tw / 2, cy - th / 2, tw, th); }
+    drawTerrain(g,tw,th);
     // 이동 범위/대상
     const hexPath = (cx, cy, r) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 180 * (60 * k - 30); g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } g.closePath(); };
     // 수전 병기를 고르면 물 칸의 유불리를 빗금으로 보여 준다 (청록=대하 +12%, 호박=연안 −7%, 적색=육상 병기의 물 위 −30%)
@@ -548,7 +555,7 @@ const Battle = (() => {
     if (B.reach) for (const k of B.reach.keys()) { const [x, y] = k.split(',').map(Number); const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = 'rgba(80,160,255,.38)'; g.fill(); }
     if (B.targets) for (const [x, y] of B.targets) { const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = (fr & 1) ? 'rgba(255,60,40,.5)' : 'rgba(255,200,40,.45)'; g.fill(); }
     // 불
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.fire[y][x] > 0) { const [cx, cy] = hc(x, y); g.drawImage(tiles['fire' + ((fr + x + y) % 3)], cx - s * .8, cy - s * .95, s * 1.6, s * 1.6); }
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.fire[y][x] > 0) { const [cx, cy] = hc(x, y); const art=UXArt.image('fx-fire'); const size=s*(1.45+.1*((fr+x+y)%3));g.drawImage(art||tiles['fire'+((fr+x+y)%3)],cx-size/2,cy-size*.65,size,size); }
     // 성문 HP
     for (const k in B.gate) { const [x, y] = k.split(',').map(Number); if (B.map[y][x] !== 'D') continue; const [cx, cy] = hc(x, y); g.fillStyle = '#000'; g.fillRect(cx - s * .6, cy + s * .55, s * 1.2, 3); g.fillStyle = '#e0c040'; g.fillRect(cx - s * .6, cy + s * .55, s * 1.2 * clamp(B.gate[k] / (300 + Game.C(B.city).def), 0, 1), 3); }
     // 유닛
@@ -567,7 +574,7 @@ const Battle = (() => {
       if (u.side === 0 && u.type === 'inf' && nb(u.x, u.y).some(([a, b]) => B.map[b][a] === 'D')) g.drawImage(tiles['u_ram0'], cx - us * .9, cy - us * .1, us * .8, us * .8);
       if (u.lead) g.drawImage(tiles['u_flag' + u.side], cx - us * .75, cy - us * .8, us * .6, us * .6);
       g.globalAlpha = (u.acted && u.side === B.side) ? 0.55 : 1;
-      const art=UXArt.image('unit-'+u.type+'-'+u.side); if(art){const d=s*1.72;g.drawImage(art,cx-d/2,cy-d*.64,d,d);}else g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
+      const art=UXArt.image('unit-'+u.type+'-'+u.side); if(art){const d=s*1.5;const ratio=u.sol/Math.max(1,u.sol0), infantry=['inf','cav','xbow','sxbow','rattan','tiger','beast'].includes(u.type); if(infantry&&ratio>.66&&s>=15){g.globalAlpha*=.72;g.drawImage(art,cx-d*.65,cy-d*.78,d*.73,d*.73);g.globalAlpha=(u.acted&&u.side===B.side)?.55:1;}g.drawImage(art,cx-d/2,cy-d*.64,d,d);}else g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
       // 깃발
       g.fillStyle = '#000'; g.fillRect(cx + s * .35, cy - s * .85, 2, s * .9); g.fillStyle = col; g.fillRect(cx + s * .35 + 2, cy - s * .85, s * .42, s * .3); if (u.lead) { g.fillStyle = '#ffe040'; g.fillRect(cx + s * .35 + 2, cy - s * .55, s * .42, 2); }
       g.globalAlpha = 1;
@@ -644,6 +651,7 @@ const Battle = (() => {
     const inspect = B.inspect;
     if (u && u.side === B.side && isHumanTurn() && !u.acted && inspect && inspect.alive && inspect.side !== u.side && !(inspect.hid && B.human[1-inspect.side] && !B.human[inspect.side])) { const q=estAtk(u,inspect), sk=estSkill(u,inspect); box.append(el('div',{class:'combatpreview'},el('b',{},inspect.o.n+' · 예상 피해'),el('div',{},'적 −'+fmt(q.lo)+'~'+fmt(q.hi)),el('div',{},q.ranged?'반격 없음':'아군 −'+fmt(q.clo)+'~'+fmt(q.chi)),el('div',{},q.d>q.reach?'사거리 밖 · 접근 가정':('화계 '+(sk.fire.ok?pct(sk.fire.p):'불가')+' · '+(sk.trickOk?sk.trick.map(t=>t.n+' '+pct(t.p)).join(' / '):'계략 불가'))))); }
     side.append(box);
+    if(isHumanTurn()&&!B.setup.watch){const strip=el('div',{class:'unitstrip','aria-label':'아군 부대 목록'});for(const a of B.units.filter(z=>z.alive&&z.side===B.side)){const b=UI.btn([el('img',{src:UXArt.url('unit-'+a.type+'-'+a.side),alt:''}),el('span',{},a.o.n),el('small',{},a.acted?'완료':fmt(a.sol))],()=>{if(B.mode==='target')return;if(B.undo&&B.undo.u!==a)B.undo=null;B.sel=a;B.inspect=null;B.reach=!a.acted&&!a.moved&&!a.conf?reachable(a):null;B.mode=a.acted?'idle':'act';focusUnit(a);renderSide();},(a===B.sel?'sel ':'')+(a.acted?'unitdone':''));b.disabled=B.mode==='target';strip.append(b);}side.append(strip);}
     const acts = el('div', { class: 'bacts' });
     const mine = u && u.side === B.side && isHumanTurn() && !u.acted;
     const TIP = { 진형: '대장 부대의 행동을 써서 전군의 진형을 바꿉니다. 상성은 바꾼 즉시 적용됩니다.', 특기: '첩보(정찰)·치료 특기를 가진 무장의 전용 명령입니다. 계략 단추에는 신산(반간)·외교(권고) 등이 있습니다.', 공격: '인접(노병은 원거리) 적 부대를 공격합니다. 반격을 받을 수 있습니다.', 화계: '숲·초원 등에 불을 지릅니다. 바람 방향으로 번지고 비·눈에는 쓸 수 없습니다.', 계략: '혼란·위보·동사토·낙석 중 하나를 겁니다. 지력 차이가 성공률을 좌우합니다.', 일기토: '인접한 적 장수에게 일대일 승부를 신청합니다. 이기면 적을 베거나 사로잡습니다.', 고무: '자신과 주변 아군의 훈련을 올리고 혼란을 풉니다.', 대기: '이번 날은 행동을 마칩니다.', 퇴각: '전장에서 이웃 아군 도시로 물러납니다.', '원군 요청': '이웃 아군 도시에서 지원군을 부릅니다.', '자동 전투': '남은 전투를 컴퓨터에게 맡깁니다.' };
@@ -663,7 +671,7 @@ const Battle = (() => {
       }, !mine || !(ab(u, '첩보') || ab(u, '치료')));
       A('진형', async () => {
         const foe = B.form[1 - u.side], cd = 3 - (B.day - ((B.fcd && B.fcd[u.side]) ?? -9)); if (cd > 0) { UI.toast('진형은 ' + cd + '일 뒤에 다시 바꿀 수 있습니다 (변경 후 3일간 재변경 불가)'); return; }
-        const v = await UI.menu('진형 변경 (대장의 행동 소모 · 변경 후 3일간 재변경 불가) · 현재 ' + FN(B.form[u.side]), Object.keys(FORMS).filter(k => k !== B.form[u.side]).map(k => ({ label: FN(k), value: k, sub: (k === '장사' ? '' : '숙련 ' + War.drillOf(B.f[u.side], k) + ' · ') + FORMS[k].d + (foe ? ' · 적 ' + FN(foe) + ' 대비 ' + (formEdge(k, foe) > 0 ? '유리' : formEdge(k, foe) < 0 ? '불리' : '보통') : '') })), { cols: 1 });
+        const v = await UI.menu('진형 변경 (대장의 행동 소모 · 변경 후 3일간 재변경 불가) · 현재 ' + FN(B.form[u.side]), Object.keys(FORMS).filter(k => k !== B.form[u.side]).map(k => ({ art: UXArt.url('formation-'+({어린:'wedge',학익:'wing',방진:'square',장사:'column'}[k])), label: FN(k), value: k, sub: (k === '장사' ? '' : '숙련 ' + War.drillOf(B.f[u.side], k) + ' · ') + FORMS[k].d + (foe ? ' · 적 ' + FN(foe) + ' 대비 ' + (formEdge(k, foe) > 0 ? '유리' : formEdge(k, foe) < 0 ? '불리' : '보통') : '') })), { cols: 1 });
         if (v) changeForm(u, v);
       }, !mine || !u.lead || !B.form || !B.form[u.side]);
       A('전법', async () => {
