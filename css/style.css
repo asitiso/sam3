@@ -360,3 +360,6 @@ html.modern-ui{--gold:#e5c58c;--frame:#8c927f;--edge:#516056;--dim:#cbd3c6}
 
 /* Atlas legend */
 .maplegend{position:absolute;left:6px;top:53px;max-width:calc(100% - 12px);background:#23362ee8;color:#efe2c2;padding:4px 7px;border:1px solid #89947b;border-radius:3px;font:11px system-ui,sans-serif;pointer-events:none;z-index:3}
+
+/* City browsing and panorama detail */
+.citynav{display:flex;gap:3px;flex:none}.citynav .btn{flex:1;min-height:38px;font-size:12px;padding:2px}.citypicture{display:block;width:100%;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;flex:none}.citypicture .citypanorama{display:block;max-height:56px}.cityfull,.tbanner.cityfull{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;border-radius:4px}@media(pointer:coarse){.citynav .btn{min-height:44px}}@media(max-height:420px){.citypicture .citypanorama{height:36px;max-height:36px}}
