@@ -56,18 +56,59 @@ const Cmd = (() => {
   }
   function marchPanel(cid,t,offs,jd){
     return new Promise(resolve=>{
-      const c=C(cid),f=c.f,sol=offs.reduce((n,o)=>n+o.sol,0),daily=Math.max(1,Math.ceil(sol/1000*10)),E=War.eng(c),ks=CITIES[cid].w.includes(t)?['mong','nusun']:['ram','cata','cbow'],wp={};
+      const c=C(cid), f=c.f, sol=offs.reduce((n,o)=>n+o.sol,0), daily=Math.max(1,Math.ceil(sol/1000*10));
+      const naval=CITIES[cid].w.includes(t), E=War.eng(c), ks=naval?['mong','nusun']:['ram','cata','cbow'], wp={};
       let rice=Math.min(c.rice,daily*30),gold=0,lead=offs[0],closed=false;
-      const body=el('div',{class:'marchpanel content'}),summary=el('div',{class:'marchsummary'}),off=el('div',{class:'marchofficers'}),weapons=el('div',{class:'marchweapons'}),fields=el('div',{class:'marchfields'}),hint=el('div',{class:'marchhint'});
+      const order=()=>[lead,...offs.filter(o=>o!==lead)];
+      const capacity=()=>Battle.weaponCandidates(order(),cid,naval).length;
+      const total=()=>ks.reduce((a,k)=>a+(wp[k]||0),0);
+      const body=el('div',{class:'marchpanel marchnew'}), summary=el('div',{class:'marchsummary'}), off=el('div',{class:'marchofficers'}), weapons=el('div',{class:'marchweapons'}), fields=el('div',{class:'marchfields'}), hint=el('div',{class:'marchhint'}), assignment=el('div',{class:'weaponassignment','aria-live':'polite'});
       const finish=v=>{if(closed)return;closed=true;h.close();resolve(v)};
-      function update(){summary.replaceChildren(el('b',{},CITIES[cid].n+' → '+CITIES[t].n),el('span',{},'출진 '+fmt(sol)+'명 · 잔류 '+fmt(Math.max(0,Game.citySol(cid)-sol))+'명'),el('span',{},'군량 '+Math.floor(rice/daily)+'일분 · 잔여 '+fmt(c.rice-rice)+'섬 · 금 '+fmt(c.gold-gold)));hint.textContent=(rice<daily*30?'군량 30일 미만 · ':'')+(jd?jd.sv.n+' ['+jd.grade+'] '+jd.line:'군사 없음 · 전력 비교 참고');}
-      function drawOff(){off.replaceChildren(...offs.map(o=>UI.btn([UI.portraitImg(o),el('span',{},o.n),el('small',{},fmt(o.sol)+(o===lead?' · 총대장':''))],()=>{lead=o;drawOff();},o===lead?'sel':'')));}
-      function field(label,max,initial,step,set,presets=[]){const input=el('input',{type:'text',inputmode:'numeric',value:initial,'aria-label':label}),range=el('input',{type:'range',min:0,max,step,value:initial});const apply=n=>{const v=clamp(Math.round(Number(n)||0),0,max);input.value=v;range.value=v;set(v);update()};input.addEventListener('change',()=>apply(input.value));input.addEventListener('blur',()=>apply(input.value));range.addEventListener('input',()=>apply(range.value));return el('div',{class:'marchfield'},el('label',{},label+' / '+fmt(max),input),range,el('div',{class:'marchpresets'},...presets.map(([l,n])=>UI.btn(l,()=>apply(n)))));}
+      function update(){
+        summary.replaceChildren(el('b',{},CITIES[cid].n+' → '+CITIES[t].n),el('span',{},'출진 '+fmt(sol)+'명 · 잔류 '+fmt(Math.max(0,Game.citySol(cid)-sol))+'명'),el('span',{},'군량 '+Math.floor(rice/daily)+'일분 · 잔여 '+fmt(c.rice-rice)+'섬 · 금 '+fmt(c.gold-gold)));
+        hint.textContent=(rice<daily*30?'군량 30일 미만 · ':'')+(offs.length>=Game.serving(cid).length?'잔류 무장 없음 · ':'')+(jd?jd.sv.n+' ['+jd.grade+'] '+jd.line:'군사 없음 · 전력 비교 참고');
+      }
+      function normalize(){
+        let cap=capacity();
+        for(const k of ks){wp[k]=Math.max(0,Math.min(wp[k]||0,E[k],cap));cap-=wp[k];}
+      }
+      function drawOff(){
+        off.replaceChildren(...offs.map(o=>{
+          const b=UI.btn([UI.portraitImg(o),el('span',{},o.n),el('small',{},fmt(o.sol)+(o===lead?' · 총대장':''))],()=>{lead=o;normalize();drawOff();drawWeapons();},o===lead?'sel':'');
+          b.setAttribute('aria-pressed',o===lead);return b;
+        }));
+      }
+      function field(label,max,initial,step,set,presets=[]){
+        const input=el('input',{type:'text',inputmode:'numeric',value:initial,'aria-label':label}),range=el('input',{type:'range',min:0,max,step:1,value:initial,'aria-label':label+' 슬라이더'});
+        const apply=n=>{const parsed=Number(String(n).replace(/,/g,'')),v=clamp(Math.round(Number.isFinite(parsed)?parsed:0),0,max);input.value=v;range.value=v;set(v);update()};
+        input.addEventListener('change',()=>apply(input.value));input.addEventListener('blur',()=>apply(input.value));range.addEventListener('input',()=>apply(+range.value===max?max:Math.round(+range.value/step)*step));
+        return el('div',{class:'marchfield'},el('label',{},label+' / '+fmt(max),input),range,el('div',{class:'marchpresets'},...presets.map(([l,n])=>UI.btn(l,()=>apply(n)))));
+      }
       fields.append(field('군량',c.rice,rice,100,v=>rice=v,[['10일',daily*10],['20일',daily*20],['30일',daily*30]]),field('금',c.gold,gold,10,v=>gold=v,[['0',0],['500',500],['최대',c.gold]]));
-      function drawWeapons(){weapons.replaceChildren();for(const k of ks.filter(k=>E[k]>0&&offs.length>1)){const cap=Math.min(E[k],offs.length-1-ks.filter(q=>q!==k).reduce((n,q)=>n+(wp[q]||0),0));weapons.append(el('div',{class:'marchweapon'},el('img',{src:UXArt.url('unit-'+k+'-0'),alt:''}),el('span',{},War.WPN[k].n+' '+(wp[k]||0)+'/'+E[k]),UI.btn('−',()=>{wp[k]=Math.max(0,(wp[k]||0)-1);drawWeapons()}),UI.btn('+',()=>{wp[k]=Math.min(cap,(wp[k]||0)+1);drawWeapons()})));}if(!weapons.childNodes.length)weapons.append(el('span',{},'편성 가능 병기 없음'));}
-      body.append(summary,el('div',{class:'marchcompare'},cmpText(offs,t,f,null).replace(/\n\n이대로 출진하시겠습니까\?$/,'')),el('b',{},'총대장 선택'),off,fields,el('b',{},'병기 편성 · 총대장 제외 1인 1기'),weapons,hint);
-      body.prepend(el('img',{class:'tbanner uxscene marchscene',src:UXArt.url('scene-barracks'),alt:''}));const h=UI.custom(body,{title:'출진 준비',style:{width:'min(100%,58em)'}});h.cancel=()=>finish(null);
-      h.box.append(el('div',{class:'mbtns'},UI.btn('취소',()=>finish(null),'red'),UI.btn('출진 확인',()=>finish({rice,gold,lead,wp}), 'gold')));
+      function drawWeapons(){
+        const cap=capacity(), assign=Battle.weaponAssignments(order(),cid,naval,'att',wp);
+        weapons.replaceChildren();
+        const auto=UI.btn('자동 편성',()=>{let room=cap;for(const k of ks){wp[k]=Math.min(E[k],room);room-=wp[k];}drawWeapons();},'gold');
+        auto.disabled=!cap||!ks.some(k=>E[k]>0);
+        const clear=UI.btn('해제',()=>{for(const k of ks)wp[k]=0;drawWeapons()});clear.disabled=!total();
+        weapons.append(el('div',{class:'marchweaponhead'},el('b',{},(naval?'함선':'병기')+' '+total()+'/'+cap+'기'),auto,clear));
+        for(const k of ks.filter(k=>E[k]>0)){
+          const n=wp[k]||0,minus=UI.btn('−',()=>{wp[k]=n-1;drawWeapons()}),plus=UI.btn('+',()=>{wp[k]=n+1;drawWeapons()});
+          minus.disabled=!n;plus.disabled=n>=E[k]||total()>=cap;
+          minus.setAttribute('aria-label',War.WPN[k].n+' 감소');plus.setAttribute('aria-label',War.WPN[k].n+' 증가');
+          weapons.append(el('div',{class:'marchweapon'},el('img',{src:UXArt.url('unit-'+k+'-0'),alt:''}),el('div',{},el('b',{},War.WPN[k].n+' '+n+'/'+E[k]),el('small',{},War.WPN[k].d)),minus,plus));
+        }
+        assignment.replaceChildren(el('small',{},cap?'보병 무장에게 자동 배정 · 총대장 제외':'운용 가능한 보병 무장 없음'));
+        for(const [o,k] of assign)assignment.append(el('span',{},o.n+' · '+War.WPN[k].n));
+      }
+      const enemy=Game.known(f,t)?Game.serving(t).filter(o=>o.f===C(t).f):null;
+      const ratio=enemy?War.power(offs)/Math.max(1,War.power(enemy,1.15+C(t).def/1500)+500):null;
+      const strength=el('div',{class:'marchstrength'},ratio===null?'기초 전력비 · 적 정보 부족':'기초 전력비 '+ratio.toFixed(2)+'배',el('small',{},'훈련 · 능력 · 무장도 · 도시 방어 반영 / 병기·전술 제외'));
+      const left=el('div',{class:'marchcolumn content'},el('b',{},'총대장 선택'),off,fields,strength,el('div',{class:'marchcompare'},cmpText(offs,t,f,null).replace(/\n\n이대로 출진하시겠습니까\?$/,'')));
+      const right=el('div',{class:'marchcolumn content'},weapons,assignment);
+      body.append(summary,el('div',{class:'marchcolumns'},left,right),hint);
+      const h=UI.custom(body,{title:naval?'수상전 출진 준비':'공성전 출진 준비',cls:'marchdialog',style:{width:'min(100%,58em)'}});h.cancel=()=>finish(null);
+      h.box.append(el('div',{class:'mbtns'},UI.btn('취소',()=>finish(null),'red'),UI.btn('출진',()=>finish({rice,gold,lead,wp:{...wp}}),'gold')));
       drawOff();drawWeapons();update();
     });
   }
@@ -78,9 +119,7 @@ const Cmd = (() => {
     const t = pre != null && tg.includes(pre) ? pre : await pickCity('출진할 목표 도시', tg, null, true); if (t === null) return;
     const offs = await pickOff(cid, '출진 무장 선택 (최대 10명, 첫 번째가 총대장)', { multi: true, max: 10, filter: o => o.sol > 0, none: '병사를 거느린 무장이 없습니다.', info: s => '병력 ' + fmt(s.reduce((a, o) => a + o.sol, 0)) + (War.jointPairs(s).length ? ' · 의형제 합동 출진 ' + War.jointPairs(s).slice(0, 2).map(p => p[0].n + '·' + p[1].n).join(', ') + ' (공격 +4%, 수비 +3%)' : '') });
     if (!offs) return;
-    if (offs.length >= Game.serving(cid).length && Game.serving(cid).length > 0) { if (!await UI.confirm('모든 무장이 출진하면 ' + CITIES[cid].n + '이(가) 비게 됩니다. 패배하면 도시를 잃습니다. 계속합니까?')) return; }
-    const sol = offs.reduce((a, o) => a + o.sol, 0);
-    const need = Math.ceil(sol / 50 * 1.0 * 30 / 30);
+    const sol = offs.reduce((a,o)=>a+o.sol,0);
     let jd = null; // 62차: 군사의 승산 평가(등급·문장)를 출진 전 전력 비교에서도 다시 보여 준다 (같은 판단 결과를 재사용)
     { // 군사의 승산 판단 (군사의 지력이 낮을수록 오차가 크다)
       const sv = c.strat >= 0 ? O(c.strat) : null, T = C(t);
@@ -94,8 +133,11 @@ const Cmd = (() => {
     }
     const prep=await marchPanel(cid,t,offs,jd);if(!prep)return;
     const {rice,gold,lead,wp}=prep,order=[lead,...offs.filter(o=>o!==lead)];
-    if(!await UI.confirm(cmpText(order,t,f,jd),{title:'출진 최종 확인'}))return;
-    if(c.f!==f||c.rice<rice||c.gold<gold||order.some(o=>o.done||o.city!==cid||o.f!==f||o.sol<=0)){UI.toast('출진 조건이 변경되었습니다');return;}
+    const risks=[];
+    if(order.length>=Game.serving(cid).length)risks.push('잔류 무장이 없어 패배하면 도시를 잃을 수 있습니다.');
+    if(rice<Math.ceil(sol/1000*10)*30)risks.push('군량이 30일분에 미치지 못합니다.');
+    if(risks.length&&!await UI.confirm(risks.join('\n')+'\n출진합니까?',{title:'출진 위험 확인',yes:'출진',no:'취소'}))return;
+    if(c.f!==f||C(t).f<0||C(t).f===f||Game.isAlly(f,C(t).f)||Object.entries(wp).some(([k,n])=>n>War.eng(c)[k])||Object.values(wp).reduce((a,n)=>a+n,0)>Battle.weaponCandidates(order,cid,CITIES[cid].w.includes(t)).length||c.rice<rice||c.gold<gold||order.some(o=>o.done||o.city!==cid||o.f!==f||o.sol<=0)){UI.toast('출진 조건이 변경되었습니다');return;}
     c.rice -= rice; c.gold -= gold; order.forEach(done);
     Audio8.sfx('march'); await UI.msg(lead.n + ' 등 ' + offs.length + '명이 ' + CITIES[t].n + '을(를) 향해 출진합니다!', { img: 'march', auto: 1400 }); await MapView.fly(cid, t, 'army', Game.factionColor(f));
     await War.attack(f, cid, t, order, rice, gold, wp);

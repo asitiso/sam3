@@ -59,9 +59,11 @@ const War = (() => {
     const capA = !attHuman && defHuman && soft ? 1 : 99, capDk = attHuman && !defHuman && soft ? 2 : 3;
     {
       const LA = naval ? ['mong', 'nusun'] : ['ram', 'cata', 'cbow'], LD = naval ? ['nusun', 'mong'] : ['cbow', 'cata'];
-      let cap = wp ? Math.max(0, offs.length - 1) : Math.floor(offs.length / 2);
+      let cap = wp ? Battle.weaponCandidates(offs, fromCid, naval, 'att').length : Math.floor(offs.length / 2);
+      if(show) cap=Math.min(cap,Battle.weaponCandidates(offs,fromCid,naval,'att').length);
       for (const k of LA) { const want = wp ? (wp[k] || 0) : Math.min(EA[k], (k === 'ram' || k === 'mong') ? 2 : 1 + Math.floor(offs.length / 6)); const n = Math.max(0, Math.min(want, EA[k], cap, capA)); wpA[k] = n; EA[k] -= n; cap -= n; }
       let capD = Math.floor(chosen.length / 2);
+      if(show) capD=Math.min(capD,Battle.weaponCandidates(chosen,tgt,naval,'def').length);
       for (const k of LD) { const n = Math.max(0, Math.min(ET[k], capD, capDk)); wpD[k] = n; capD -= n; }
     }
     const xpB = {}; let res;
@@ -292,6 +294,18 @@ const Battle = (() => {
     for (const o of byI) if (!types.has(o) && s > 0) { types.set(o, 'sxbow'); s--; } else if (!types.has(o) && x > 0) { types.set(o, 'xbow'); x--; }
     return o => isTribe(o) ? (S(o, 'w') >= 85 ? 'beast' : S(o, 'w') >= 74 ? 'tiger' : 'rattan') : types.get(o) || (o.item >= 0 && ITEMS[o.item].mv ? 'cav' : 'inf');
   }
+  // 출진 준비, 재고 차감 및 전투 배치는 동일한 운용 인원을 사용한다.
+  function weaponCandidates(offs, city, naval=false, side='att') {
+    const base=assignTypes(offs,city);
+    return offs.filter((o,i)=>i>0 && !isTribe(o) && base(o)==='inf' && !(naval && side==='def' && i%2===0))
+      .sort((a,b)=>b.sol-a.sol);
+  }
+  function weaponAssignments(offs,city,naval,side,wp) {
+    const candidates=weaponCandidates(offs,city,naval,side), m=new Map();
+    let i=0;
+    for(const k of ['ram','cata','cbow','mong','nusun']) for(let n=0;n<(wp[k]||0)&&i<candidates.length;n++) m.set(candidates[i++],k);
+    return m;
+  }
   function run(setup) {
     return new Promise(resolve => {
       const { city, from, naval } = setup;
@@ -303,8 +317,8 @@ const Battle = (() => {
       B = { setup, map: map.m, kx: map.kx, ky: map.ky, attLeft, naval, day: 1, side: 0, units: [], fire: Array.from({ length: ROWS }, () => Array(COLS).fill(0)), gate: {}, rice: [setup.att.rice, setup.def.rice], human: [setup.att.human, setup.def.human], auto: [!!setup.att.auto, !!setup.def.auto], f: [setup.att.f, setup.def.f], log: [], sel: null, mode: 'idle', reach: null, targets: null, resolve, over: false, wind: rnd(0, 5), ws: rnd(0, 3), weather: '맑음', captured: [], killed: [], season: sea, anim: [], reinf: [0, 0], city, form: [setup.att.form || null, setup.def.form || null] };
       for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.map[y][x] === 'D') B.gate[x + ',' + y] = 300 + Game.C(city).def;
       const tA0 = assignTypes(setup.att.offs, from), tD0 = assignTypes(setup.def.offs, city);
-      const wpMap = (side, base) => { const m = new Map(), w = setup[side].wp || {}; const cand = setup[side].offs.filter((o, i) => i > 0 && !isTribe(o) && base(o) === 'inf' && !(naval && side === 'def' && i % 2 === 0)).sort((a, b) => b.sol - a.sol); let ix = 0; for (const k of ['ram', 'cata', 'cbow', 'mong', 'nusun']) for (let n = 0; n < (w[k] || 0); n++) { const o = cand[ix++]; if (o) m.set(o, k); } return m; };
-      const wmA = wpMap('att', tA0), wmD = wpMap('def', tD0);
+      const wmA = weaponAssignments(setup.att.offs,from,naval,'att',setup.att.wp||{}),
+        wmD = weaponAssignments(setup.def.offs,city,naval,'def',setup.def.wp||{});
       const tA = o => wmA.get(o) || tA0(o), tD = o => wmD.get(o) || tD0(o);
       // 배치
       const attSlots = []; const mid = Math.floor(ROWS / 2); for (let x = naval ? 1 : 0; x < (naval ? 5 : 3); x++) for (let y = 0; y < ROWS; y++) { const xx = attLeft ? x : COLS - 1 - x; if (!naval || map.m[y][xx] === 'W') attSlots.push([xx, y]); }
@@ -437,7 +451,7 @@ const Battle = (() => {
   function clampView() { const s = view.base * view.z; view.s = s; const W = (COLS + 0.5) * Math.sqrt(3) * s, H = ((ROWS - 1) * 1.5 + 2) * s; view.ox = W <= view.vw ? (view.vw - W) / 2 : clamp(view.ox, view.vw - W, 0); view.oy = H <= view.vh ? (view.vh - H) / 2 : clamp(view.oy, view.vh - H, 0); }
   const hc = (x, y) => [view.ox + view.s * Math.sqrt(3) * (x + 0.5 + 0.5 * (y & 1)), view.oy + view.s * (1 + 1.5 * y)];
   function focusUnit(u) { if (!u) return; const target=clamp(Math.max(view.z,38/(Math.sqrt(3)*view.base)),1,3);if(target>view.z){view.z=target;clampView();} const [x,y] = hc(u.x,u.y); view.ox += view.vw/2-x; view.oy += view.vh/2-y; clampView(); dirty = true; }
-  function nextUnit() { if (!isHumanTurn() || B.mode === 'target') return; const units = B.units.filter(u => u.alive && u.side === B.side && !u.acted); if (!units.length) return; const u = units[(units.indexOf(B.sel)+1)%units.length]; if (B.undo && B.undo.u !== u) B.undo = null; B.sel=u; B.inspect=null; B.reach=!u.moved && !u.conf ? reachable(u) : null; B.mode='act'; focusUnit(u); renderSide(); }
+  function nextUnit() { if (!isHumanTurn() || B.mode === 'target') return; const units = B.units.filter(u => u.alive && u.side === B.side && !u.acted); if (!units.length) return; const u = units[(units.indexOf(B.sel)+1)%units.length]; if (B.undo && B.undo.u !== u) B.undo = null; B.sel=u; B.plan=null; B.inspect=null; B.reach=!u.moved && !u.conf ? reachable(u) : null; B.mode='act'; focusUnit(u); renderSide(); }
   function input(w) {
     const ptrs = new Map(); let st = null, moved = false, pin = null;
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { st = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const r=cv.getBoundingClientRect(), mx=(a[0]+b[0])/2-r.left, my=(a[1]+b[1])/2-r.top; pin = { d: Math.max(1,Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx:(mx-view.ox)/view.s, wy:(my-view.oy)/view.s }; moved = true; } });
@@ -555,8 +569,15 @@ const Battle = (() => {
       if (nW) { const tx = ship ? '■ 청록 대하 +12%  ■ 호박 연안 −7%  (뭍 −25%)' : '■ 적색 물 위 −30%'; g.font = 'bold ' + Math.max(9, Math.round(s * .5)) + 'px Galmuri11, monospace'; g.textBaseline = 'bottom'; g.textAlign = 'left'; const px = 6, py = view.vh - 6, w = g.measureText(tx).width + 8; g.fillStyle = 'rgba(8,16,24,.8)'; g.fillRect(px - 2, py - Math.round(s * .5) - 4, w, Math.round(s * .5) + 6); g.fillStyle = ship ? '#9ef' : '#f98'; g.fillText(tx, px + 2, py); }
     }
     if (B.reach) for (const k of B.reach.keys()) { const [x, y] = k.split(',').map(Number); const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = 'rgba(80,160,255,.38)'; g.fill(); }
-    const planned=B.plan;if(RoutePreview.valid(planned,B.sel,B.reach)&&B.mode!=='target'&&isHumanTurn()){const pts=RoutePreview.path(B.reach.prev,B.sel.x+','+B.sel.y,planned.key).map(([x,y])=>hc(x,y));if(pts.length>1){g.save();g.lineCap='round';g.lineJoin='round';for(const [w,c] of [[Math.max(5,s*.27),'#24392e'],[Math.max(2,s*.14),'#f5d78d']]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();}const [x,y]=pts[pts.length-1];hexPath(x,y,s*.89);g.strokeStyle='#fff0aa';g.lineWidth=3;g.stroke();g.restore();}}
+    const planned=B.plan;if(RoutePreview.valid(planned,B.sel,B.reach)&&B.mode!=='target'&&isHumanTurn()){const pts=RoutePreview.path(B.reach.prev,B.sel.x+','+B.sel.y,planned.key).map(([x,y])=>hc(x,y));if(pts.length>1){g.save();g.lineCap='round';g.lineJoin='round';for(const [w,c] of [[Math.max(5,s*.27),'#24392e'],[Math.max(2,s*.14),'#f5d78d']]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();}const [x,y]=pts[pts.length-1];const [px,py]=pts[pts.length-2];BattleVisual.arrow(g,px,py,x,y,s,'#ffe7ae',.28);hexPath(x,y,s*.89);g.strokeStyle='#fff0aa';g.lineWidth=3;g.stroke();g.restore();}}
     if (B.targets) for (const [x, y] of B.targets) { const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = (fr & 1) ? 'rgba(255,60,40,.5)' : 'rgba(255,200,40,.45)'; g.fill(); }
+    if(!Main.settings.classicUI && isHumanTurn() && B.sel?.alive && B.sel.side===B.side && !B.sel.acted) {
+      const u=B.sel, e=B.inspect;
+      if(e?.alive && e.side!==u.side && !e.hid && targetsFor(u,'atk').some(([x,y])=>x===e.x&&y===e.y)) {
+        const [ax,ay]=hc(u.x,u.y),[bx,by]=hc(e.x,e.y);
+        BattleVisual.arrow(g,ax,ay,bx,by,s,'#ffb376',.65);
+      }
+    }
     // 불
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.fire[y][x] > 0) { const [cx, cy] = hc(x, y); const art=UXArt.image('fx-fire'); const size=s*(1.45+.1*((fr+x+y)%3));g.drawImage(art||tiles['fire'+((fr+x+y)%3)],cx-size/2,cy-size*.65,size,size); }
     // 성문 HP
@@ -572,6 +593,8 @@ const Battle = (() => {
       const col = Game.factionColor(B.f[u.side]);
       if (B.sel === u) { hexPath(cx, cy, s * .95); g.strokeStyle = (fr & 1) ? '#fff' : '#ffe040'; g.lineWidth = 2.5; g.stroke(); }
       const us = s * 1.25;
+      if(!Main.settings.classicUI) BattleVisual.foot(g,cx,cy,s,col,u.acted&&u.side===B.side,u.lead);
+
       if (!u.acted && !an) cy += ((fr + u.x + u.y) & 1) ? 0 : -Math.max(1, s * .05); // 대기 모션
       if (B.map[u.y][u.x] === 'W'&&!['mong','nusun'].includes(u.type)) g.drawImage(UXArt.image('unit-boat-'+u.side)||tiles['u_boat' + u.side], cx - us * .65, cy - us * .55 + s * .1, us * 1.3, us * 1.15);
       if (u.side === 0 && u.type === 'inf' && nb(u.x, u.y).some(([a, b]) => B.map[b][a] === 'D')) g.drawImage(UXArt.image('unit-ram-0')||tiles['u_ram0'], cx - us * .9, cy - us * .1, us * .8, us * .8);
@@ -606,12 +629,13 @@ const Battle = (() => {
     for (const p of B.pops) { const k = (now - p.t0) / 1000; const [cx, cy] = hc(p.x, p.y); g.fillStyle = p.c; g.strokeStyle = '#000'; g.lineWidth = 3; g.font = 'bold ' + (fs * 1.3) + 'px Galmuri11,monospace'; g.strokeText(p.t, cx, cy - s * (0.5 + k)); g.fillText(p.t, cx, cy - s * (0.5 + k)); dirty = true; }
   }
   // ===== 전법 연출: 직접 그린 도트 효과 (픽셀 단위 q로 스냅) =====
-  function fxAdd(kind, x, y, x2, y2) { (B.fxs = B.fxs || []).push({ kind, x, y, x2, y2, t0: performance.now(), dur: ({ 낙석: 750, 기습: 480, 고무: 800, 혼란: 900, 연노: 520, 합사: 700, 연창: 900, 연쇄: 700 })[kind] || 600 }); dirty = true; }
+  function fxAdd(kind, x, y, x2, y2, type) { (B.fxs = B.fxs || []).push({ kind, x, y, x2, y2, type, t0: performance.now(), dur: ({ 낙석: 750, 기습: 480, 고무: 800, 혼란: 900, 연노: 520, 합사: 700, 연창: 900, 연쇄: 700 })[kind] || 600 }); dirty = true; }
   function drawFx(g, now, s) {
     if (!B.fxs || !B.fxs.length) return; B.fxs = B.fxs.filter(f => now - f.t0 < f.dur); const q = Math.max(2, Math.round(s / 7));
     const R = (c, px, py, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(px / q) * q, Math.round(py / q) * q, w * q, h * q); };
     for (const f of B.fxs) {
       const k = clamp((now - f.t0) / f.dur, 0, 1), [cx, cy] = hc(f.x2, f.y2), [ox, oy] = hc(f.x, f.y);
+      if(!Main.settings.lowfx && !Main.settings.classicUI && ['slash','volley','gate'].includes(f.kind)) BattleVisual.impact(g,ox,oy,cx,cy,s,k,f.kind,f.type);
       const asset=({slash:'attack',volley:'arrow',dust:'dust',rally:'rally',gate:'gate'})[f.kind];if(asset){const im=UXArt.image('fx-'+asset);if(im){g.save();g.globalAlpha=Math.min(1,k*5)*(1-k);const size=s*(1.2+k*.9);const moving=f.kind==='volley',px=moving?ox+(cx-ox)*k:cx,py=moving?oy+(cy-oy)*k-Math.sin(k*Math.PI)*s*.6:cy;g.translate(px,py);if(moving||f.kind==='slash')g.rotate(Math.atan2(cy-oy,cx-ox)+Math.PI/4);g.drawImage(im,-size/2,-size/2,size,size);g.restore();}continue;}
       if (f.kind === '낙석') {
         for (let i = 0; i < 3; i++) { const kk = clamp(k * 1.5 - i * .12, 0, 1), fall = kk < .7 ? kk / .7 : 1, bx = cx + (i - 1) * q * 3, by = cy - s * 2.2 * (1 - fall * fall), bo = kk > .7 ? Math.abs(Math.sin((kk - .7) * 14)) * q * 3 * (1 - kk) : 0; R('#6a5238', bx, by - bo, 3, 3); R('#a08060', bx, by - bo, 2, 1); R('#3a2a1a', bx + q * 2, by - bo + q * 2, 1, 1); }
@@ -645,6 +669,7 @@ const Battle = (() => {
     const W = '하늘:' + B.weather + ' 바람:' + WIND_N[B.wind] + '풍' + '●'.repeat(B.ws);
     topbar.innerHTML = '';
     topbar.append(el('span', { class: 'date' }, B.day + '일째/30'), el('span', { class: 'who' }, (B.side === 0 ? '▶공격 ' : '▶수비 ') + Game.fname(B.f[B.side]) + '  ' + W + (B.form && B.form[0] ? '  진형:' + B.form[0] + (B.form[1] ? '/' + B.form[1] : '') : '')), el('span', {}, '군량 ' + fmt(Math.max(0, B.rice[0])) + '/' + fmt(Math.max(0, B.rice[1]))), UI.btn('날씨', wxInfo, 'wxchip'));
+    const stripScroll=side.querySelector('.unitstrip')?.scrollLeft||0, actScroll=side.querySelector('.bacts')?.scrollTop||0;
     side.innerHTML = '';
     const u = B.sel; const box = el('div', { class: 'win bunit' });
     if (u) {
@@ -657,14 +682,14 @@ const Battle = (() => {
     if (u && u.side === B.side && isHumanTurn() && !u.acted && inspect && inspect.alive && inspect.side !== u.side && !(inspect.hid && B.human[1-inspect.side] && !B.human[inspect.side])) { const q=estAtk(u,inspect), sk=estSkill(u,inspect); box.append(el('div',{class:'combatpreview'},el('b',{},inspect.o.n+' · 예상 피해'),el('div',{},'적 −'+fmt(q.lo)+'~'+fmt(q.hi)),el('div',{},q.ranged?'반격 없음':'아군 −'+fmt(q.clo)+'~'+fmt(q.chi)),el('div',{},q.d>q.reach?'사거리 밖 · 접근 가정':('화계 '+(sk.fire.ok?pct(sk.fire.p):'불가')+' · '+(sk.trickOk?sk.trick.map(t=>t.n+' '+pct(t.p)).join(' / '):'계략 불가'))))); }
     if(u&&u.alive){const bar=el('div',{class:'battlehp',role:'progressbar','aria-label':'병력 잔존 비율','aria-valuenow':Math.round(100*u.sol/Math.max(1,u.sol0))},el('i',{style:{width:clamp(100*u.sol/Math.max(1,u.sol0),0,100)+'%'}}));box.append(bar);}
     side.append(box);
-    if(isHumanTurn()&&!B.setup.watch){const strip=el('div',{class:'unitstrip','aria-label':'아군 부대 목록'});for(const a of B.units.filter(z=>z.alive&&z.side===B.side)){const b=UI.btn([el('img',{src:UXArt.url('unit-'+a.type+'-'+a.side),alt:''}),el('span',{},a.o.n),el('small',{},a.acted?'완료':fmt(a.sol))],()=>{if(B.mode==='target')return;if(B.undo&&B.undo.u!==a)B.undo=null;B.sel=a;B.inspect=null;B.reach=!a.acted&&!a.moved&&!a.conf?reachable(a):null;B.mode=a.acted?'idle':'act';focusUnit(a);renderSide();},(a===B.sel?'sel ':'')+(a.acted?'unitdone':''));b.disabled=B.mode==='target';strip.append(b);}side.append(strip);}
+    if(isHumanTurn()&&!B.setup.watch){const strip=el('div',{class:'unitstrip','aria-label':'아군 부대 목록'});for(const a of B.units.filter(z=>z.alive&&z.side===B.side)){const b=UI.btn([el('img',{src:UXArt.url('unit-'+a.type+'-'+a.side),alt:''}),el('span',{},a.o.n),el('small',{},a.acted?'완료':fmt(a.sol))],()=>{if(B.mode==='target')return;if(B.undo&&B.undo.u!==a)B.undo=null;B.sel=a;B.plan=null;B.inspect=null;B.reach=!a.acted&&!a.moved&&!a.conf?reachable(a):null;B.mode=a.acted?'idle':'act';focusUnit(a);renderSide();},(a===B.sel?'sel ':'')+(a.acted?'unitdone':''));b.disabled=B.mode==='target';strip.append(b);}side.append(strip);strip.scrollLeft=stripScroll;const active=strip.querySelector('.sel');if(active){const left=active.offsetLeft-strip.offsetLeft;if(left<strip.scrollLeft)strip.scrollLeft=left;else if(left+active.offsetWidth>strip.scrollLeft+strip.clientWidth)strip.scrollLeft=left+active.offsetWidth-strip.clientWidth;}}
     const acts = el('div', { class: 'bacts' });
     const mine = u && u.side === B.side && isHumanTurn() && !u.acted;
     const TIP = { 진형: '대장 부대의 행동을 써서 전군의 진형을 바꿉니다. 상성은 바꾼 즉시 적용됩니다.', 특기: '첩보(정찰)·치료 특기를 가진 무장의 전용 명령입니다. 계략 단추에는 신산(반간)·외교(권고) 등이 있습니다.', 공격: '인접(노병은 원거리) 적 부대를 공격합니다. 반격을 받을 수 있습니다.', 화계: '숲·초원 등에 불을 지릅니다. 바람 방향으로 번지고 비·눈에는 쓸 수 없습니다.', 계략: '혼란·위보·동사토·낙석 중 하나를 겁니다. 지력 차이가 성공률을 좌우합니다.', 일기토: '인접한 적 장수에게 일대일 승부를 신청합니다. 이기면 적을 베거나 사로잡습니다.', 고무: '자신과 주변 아군의 훈련을 올리고 혼란을 풉니다.', 대기: '이번 날은 행동을 마칩니다.', 퇴각: '전장에서 이웃 아군 도시로 물러납니다.', '원군 요청': '이웃 아군 도시에서 지원군을 부릅니다.', '자동 전투': '남은 전투를 컴퓨터에게 맡깁니다.' };
     const ICO = { 전법:'tactic',공격:'attack',화계:'fire',계략:'scheme',일기토:'duel',고무:'rally',대기:'wait',퇴각:'retreat',특기:'tactic',진형:'formation','이동 취소':'undo','원군 요청':'reinforce','자동 전투':'auto','수동 전환':'auto' };
     const A = (label, fn, dis, cls = '') => { const ic = ICO[label]; const b = UI.btn(ic ? [el('img', { class: 'bico px', src: UXArt.url('action-'+ic), alt: '' }), label] : label, fn, cls); if (dis) b.disabled = true; if (TIP[label]) UI.longPress(b, () => UI.toast(label + ': ' + TIP[label])); acts.append(b); };
     if (B.setup.watch) { A(B.fast ? '▶ 보통 속도' : '» 빨리 감기', () => { B.fast = !B.fast; renderSide(); }, false, 'gold'); }
-    else if (B.mode === 'target') { A('취소', () => { B.mode = 'act'; B.targets = null; dirty = true; renderSide(); }, false, 'red'); }
+    else if (B.mode === 'target') { acts.append(el('div',{class:'targetprompt'},({atk:'공격',fire:'화계',trick:'계략',duel:'일기토',tac:'전법'})[B.tkind]+'할 칸 선택 · '+(B.targets?.length||0)+'곳')); A('취소', () => { B.mode = 'act'; B.targets = null; B.reach=u&&u.alive&&!u.acted&&!u.moved&&!u.conf?reachable(u):null; dirty = true; renderSide(); }, false, 'red'); }
     else {
       A('공격', () => startTarget('atk'), !mine || !targetsFor(u, 'atk').length);
       A('화계', () => startTarget('fire'), !mine || !targetsFor(u, 'fire').length);
@@ -690,7 +715,7 @@ const Battle = (() => {
       A('이동 취소',undoMove,!isHumanTurn()||!B.undo);A('원군 요청',()=>reinforce(B.side),!isHumanTurn()||B.reinf[B.side]>=2);
       A(B.auto[B.side] ? '수동 전환' : '자동 전투', () => { B.auto[B.side] = !B.auto[B.side]; if (B.auto[B.side]) { B.sel = null; B.reach = null; endPhase(); } renderSide(); }, !B.human[B.side]);
     }
-    side.append(acts);
+    side.append(acts);acts.scrollTop=B.mode==='target'?0:actScroll;
     side.append(el('div', { class: 'win blog', id: 'blog' }));
     const remaining = B.units.filter(u=>u.alive && u.side===B.side && !u.acted).length;
     const next = UI.btn([el('img',{class:'bico',src:UXArt.url('action-next'),alt:''}),'다음 '+remaining], nextUnit); next.disabled = !isHumanTurn() || !remaining || B.mode==='target';
@@ -892,7 +917,7 @@ const Battle = (() => {
   async function doAction(u, k, x, y) {
     const e = unitAt(x, y);
     if (k === 'atk') {
-      if(!Main.settings.lowfx)fxAdd(!e?'gate':dist(u.x,u.y,x,y)>1?'volley':'slash',u.x,u.y,x,y);
+      if(!Main.settings.lowfx)fxAdd(!e?'gate':dist(u.x,u.y,x,y)>1?'volley':'slash',u.x,u.y,x,y,u.type);
       if (!e && B.map[y][x] === 'D') { // 성문 공격
         const d = Math.round((u.sol * 0.06 + 80) * (0.6 + u.o.tr / 250) * (S(u.o, 'w') / 70) * (u.type === 'inf' ? 1.5 : u.type === 'ram' ? 3.2 : u.type === 'cata' ? 1.8 : u.type === 'mong' ? 0.5 : u.type === 'nusun' ? 0.6 : 1) * (B.map[u.y][u.x] === 'W' ? 0.5 : 1) * (1 + .12 * (u.elv || 0))); B.gate[x + ',' + y] -= d; pop(x, y, '-' + d, '#ffe040'); Audio8.sfx('hit');
         log(u.o.n + ' 부대가 ' + (u.type === 'cata' ? '투석기로 ' : u.type === 'ram' ? '충차로 ' : '') + '성문을 공격! (-' + d + ')');
@@ -1216,5 +1241,5 @@ const Battle = (() => {
     if (!B) return;
     B.sel = null; dirty = true;
   }
-  return { run, _est: estAtk, _skill: estSkill, _fireP: fireP, _trickP: trickP, _pct: pct, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
+  return { run, weaponCandidates, weaponAssignments, _est: estAtk, _skill: estSkill, _fireP: fireP, _trickP: trickP, _pct: pct, _hc: (x, y) => { const r = cv.getBoundingClientRect(), p = hc(x, y); return [r.left + p[0], r.top + p[1]]; }, rollWeather, WX_FX, wxFxText, _wp: weatherProbs, forecast, _wxChanged: wxChanged, _engTer: engTer, _dmg: (a, d, r) => dmg(a, d, r), _dist: dist, _targets: (u, k) => targetsFor(u, k), _act: (u, k, x, y) => doAction(u, k, x, y), _plan: u => comboPlan(u), _tac: (u, key, x, y) => { B.tkey = key; return doAction(u, 'tac', x, y); }, shapeKey, _select: u => { B.sel = u; B.reach = reachable(u); B.mode = 'act'; renderSide(); dirty = true; }, FORMS, formEdge, aiForm, pickForm, _wx: w => { if (B) { B.weather = w; renderSide(); dirty = true; } }, _challenge: (u, e) => challenge(u, e), ABIL, ABIL_D, get state() { return B; }, _debug: () => B, endPhase, tapAt: (x, y) => tapAt(x, y), hexCenter: (x, y) => { const r = cv.getBoundingClientRect(); const [a, b] = hc(x, y); return [a + r.left, b + r.top]; } };
 })();

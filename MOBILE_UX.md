@@ -107,3 +107,9 @@
 - 군사 화면에 징병 상한과 훈련 후 수치를 표시한다. 전원 훈련은 명단 확인 후 실행한다.
 - 지도에서 선택한 도시의 연결로를 강조하고 성·날씨·나침반을 피해서 이름표를 배치한다.
 - 저장소 루트에서 node tests/map_layout.cjs 및 python tests/mobile_orders.py 실행. Python Playwright와 Chromium이 필요하며 별도 브라우저 경로는 CHROMIUM_PATH로 지정한다.
+
+## 20~22차
+- 출진 준비에서 실제 운용 가능한 병기 수와 배정 무장을 표시한다. 총대장 또는 자동 병종 변경 시에도 한도를 다시 계산한다. 자동 편성/해제로 한 번에 선택할 수 있다.
+- 군량은 30일 기준으로 제안되며 금·쌀 잔량과 기초 전력비를 확인한다. 적 정보가 없는 경우 전력비를 숨긴다.
+- 전투 방향 화살표, 군단 색상 표시, 투석 및 충돌 효과를 보강했다. 저사양 모드에서는 추가 동적 효과를 생략한다. 공격 대상 선택 취소 시 이동 범위를 복구한다.
+- 회귀: 저장소 루트에서 `python tests/mobile_march_battle.py`, `python tests/mobile_orders.py`, `node tests/map_layout.cjs`. Python Playwright의 Chromium 필요.
