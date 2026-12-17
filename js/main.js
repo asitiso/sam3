@@ -27,9 +27,9 @@ const Main = (() => {
   if (settings.lowfx === undefined) settings.lowfx = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
   function applyLowfx() { document.documentElement.classList.toggle('lowfx', !!settings.lowfx); }
   applyLowfx();
-  function longPress(b, fn) { let tm = 0, fired = false; b.addEventListener('pointerdown', () => { fired = false; clearTimeout(tm); tm = setTimeout(() => { fired = true; Audio8.sfx('ok'); fn(); }, 550); }); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(tm)); b.addEventListener('click', e => { if (fired) { fired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true); b.addEventListener('contextmenu', e => e.preventDefault()); }
+  function longPress(b,fn){UI.longPress(b,fn);}
   if (!settings.v2) { if (settings.bspeed === 1) settings.bspeed = 2; settings.v2 = 1; }
-  const saveSettings = () => { localStorage.setItem('sam3pwa_settings', JSON.stringify(settings)); Audio8.setVol(settings.bgm / 100, settings.sfx / 100); UI.msgSpeed = settings.msg; };
+  const saveSettings=()=>{try{localStorage.setItem('sam3pwa_settings',JSON.stringify(settings));}catch(e){console.warn('설정 저장 불가',e);}Audio8.setVol(settings.bgm/100,settings.sfx/100);UI.msgSpeed=settings.msg;};
   let turnRes = null, curCity = -1, busy = false, deferredPrompt = null, seasonSeen = -1;
   // 53차: 계절이 바뀌는 달(3·6·9·12월)의 첫 화면에 계절 안내 알림을 한 번 띄운다. 문구는 실제 전투 규칙(날씨 확률·불길)과 맞춘다
   const SEASON_NOTE = { 봄: '봄이 왔습니다 — 꽃샘 날씨와 안개가 끼는 날이 있어 원거리 공격이 약해질 수 있습니다.', 여름: '여름이 되었습니다 — 장마철입니다. 남방과 중원은 비가 잦아 이동이 느려지고 원거리 공격이 약해지지만 불길은 꺼집니다.', 가을: '가을이 되었습니다 — 맑은 날이 많고 마른 풀밭은 불이 잘 붙습니다. 화계를 쓰거나 당할 때 조심하십시오.', 겨울: '겨울이 되었습니다 — 북방은 눈이 잦아 이동이 둔해지고 원거리 공격이 약해집니다. 남방은 따뜻합니다.' };
@@ -103,7 +103,7 @@ const Main = (() => {
     inst.id = 'installBtn'; inst.classList.add('install'); if (standalone() || (!deferredPrompt && !isIOS())) inst.classList.add('hidden');
     t.append(inst);
     const start = async () => {
-      t.removeEventListener('click', start);
+      t.onclick=null;
       Audio8.init(); saveSettings(); goFullscreen(); Audio8.play('title'); Audio8.sfx('gong');
       tap.remove();t.classList.add('title-ready');
       const m = el('div', { class: 'menu' },
@@ -116,7 +116,7 @@ const Main = (() => {
         UI.btn('전체화면', () => goFullscreen()));
       logo.append(m);
     };
-    t.addEventListener('click',start);tap.addEventListener('click',e=>{e.stopPropagation();start();},{once:true});
+    t.onclick=start;tap.addEventListener('click',e=>{e.stopPropagation();start();},{once:true});
   }
   async function newGameFlow() {
     // 시나리오 선택
@@ -205,7 +205,7 @@ const Main = (() => {
     if (built) return; built = true;
     const m = $('#main'); m.innerHTML = '';
     const top = el('div', { class: 'topbar' }, el('span', { class: 'date', id: 'tDate' }), el('span', { class: 'who', id: 'tWho' }), UI.btn([UXArt.icon('info'),'세력'],()=>guard(factionDesk)), UI.btn('≡ 시스템', () => guard(systemMenu)));
-    const mapw = el('div', { class: 'mapwrap' }, el('div', { class: 'maphint', id: 'mapHint' }, '아군 도시 탭: 전환 · 적 도시 탭: 요약 · 길게: 미리보기 / 핀치: 확대'), el('div', { class: 'mapctl' }, UI.btn('＋', () => MapView.zoomBy(1.3)), UI.btn('－', () => MapView.zoomBy(1 / 1.3)), UI.btn('◎', () => MapView.centerOn(curCity >= 0 ? curCity : 0))));
+    const mapw = el('div', { class: 'mapwrap' }, el('div', { class: 'maphint', id: 'mapHint' }, '아군 도시 탭: 전환 · 적 도시 탭: 요약 · 길게: 미리보기 / 핀치: 확대'), el('div', { class: 'mapctl' }, UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-plus'),alt:'확대'}),()=>MapView.zoomBy(1.3)),UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-minus'),alt:'축소'}),()=>MapView.zoomBy(1/1.3)),UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-center'),alt:'현재 도시 중심'}),()=>MapView.centerOn(curCity>=0?curCity:0))));
     const side = el('div', { class: 'side' }, el('div', { class: 'win cityinfo', id: 'cityInfo' }), el('div', { class: 'cmdgrid', id: 'cmds' }));
     m.append(top, el('div', { class: 'mainbody' }, mapw, side));
     mapw.append(el('div', { class: 'wx', id: 'wx' }));
@@ -282,12 +282,12 @@ const Main = (() => {
     const st = el('div', { class: 'stats' });
     const ik={금:'gold',쌀:'rice',인구:'population',민충:'loyalty',토지:'land',치수:'water',상업:'trade',방어:'defense',병사:'army','노/강노/마':'arms'}; const add = (k, v) => st.append(el('div', {}, el('b', {class:'uxstat'}, UXArt.icon(ik[k]), k), el('span', {}, v)));
     const hidden=v=>visible?v:'?';add('금',hidden(fmt(c.gold)));add('쌀',hidden(fmt(c.rice)));add('인구',fmt(c.pop/10000)+'만');add('민충',hidden(c.loy));add('토지',c.land);add('치수',c.flood);add('상업',c.comm);add('방어',hidden(c.def));add('병사',hidden(fmt(Game.citySol(cid))));add('노/강노/마',hidden(c.xbow+'/'+c.sxbow+'/'+c.horse));
-    const cityNav=el('div',{class:'citynav'});const own=G.cities.filter(a=>a.f===Game.viewF()&&a.f>=0);const idx=own.findIndex(a=>a.id===cid);if(own.length>1&&idx>=0){for(const [label,delta] of [['◀ 이전',-1],['다음 ▶',1]])cityNav.append(UI.btn(label,()=>{const next=own[(idx+delta+own.length)%own.length].id;refresh(next);MapView.centerOn(next); }));}cityNav.append(UI.btn('도시 상세',()=>guard(async()=>{await Cmd.cityDetail(cid)})));box.append(cityNav,st); const region=({낙양:'luoyang',장안:'changan',성도:'chengdu',건업:'jianye',허창:'xuchang',양양:'xiangyang',한중:'hanzhong',서량:'xiliang',업:'ye',하비:'xiapi',서주:'xuzhou',신야:'xinye',강릉:'jiangling',시상:'chaisang',오:'wu',회계:'kuaiji',영안:'yongan',운남:'yunnan'}[CITIES[cid].n])||(c.pop>=400000?'capital':CITIES[cid].lat>=34?'north':'river');const panorama=el('img',{class:'citypanorama',src:UXArt.url('city-'+region),alt:CITIES[cid].n+' 풍경'});const picture=el('button',{class:'citypicture',type:'button','aria-label':CITIES[cid].n+' 풍경 크게 보기',onclick:()=>guard(async()=>{await new Promise(resolve=>{const h=UI.custom(el('img',{class:'cityfull',src:UXArt.url('city-'+region),alt:CITIES[cid].n+' 풍경'}),{title:CITIES[cid].n,style:{width:'min(100%,60em)'}});h.cancel=()=>{h.close();resolve()};h.box.append(UI.btn('닫기',h.cancel));});})},panorama);box.append(picture);
+    const cityNav=el('div',{class:'citynav'});const own=G.cities.filter(a=>a.f===Game.viewF()&&a.f>=0);const idx=own.findIndex(a=>a.id===cid);if(own.length>1&&idx>=0){for(const [label,delta] of [['◀ 이전',-1],['다음 ▶',1]])cityNav.append(UI.btn([el('img',{class:'navmini',src:UXArt.url(delta<0?'nav-prev':'nav-next'),alt:''}),label],()=>{const next=own[(idx+delta+own.length)%own.length].id;refresh(next);MapView.centerOn(next); }));}cityNav.append(UI.btn('도시 상세',()=>guard(async()=>{await Cmd.cityDetail(cid)})));box.append(cityNav,st); const region=({낙양:'luoyang',장안:'changan',성도:'chengdu',건업:'jianye',허창:'xuchang',양양:'xiangyang',한중:'hanzhong',서량:'xiliang',업:'ye',하비:'xiapi',서주:'xuzhou',신야:'xinye',강릉:'jiangling',시상:'chaisang',오:'wu',회계:'kuaiji',영안:'yongan',운남:'yunnan'}[CITIES[cid].n])||(c.pop>=400000?'capital':CITIES[cid].lat>=34?'north':'river');const panorama=el('img',{class:'citypanorama',src:UXArt.url('city-'+region),alt:CITIES[cid].n+' 풍경'});const picture=el('button',{class:'citypicture',type:'button','aria-label':CITIES[cid].n+' 풍경 크게 보기',onclick:()=>guard(async()=>{await new Promise(resolve=>{const h=UI.custom(el('img',{class:'cityfull',src:UXArt.url('city-'+region),alt:CITIES[cid].n+' 풍경'}),{title:CITIES[cid].n,style:{width:'min(100%,60em)'}});h.cancel=()=>{h.close();resolve()};h.box.append(UI.btn('닫기',h.cancel));});})},panorama);box.append(picture);
     { const fr = G.offs.filter(o => o.st === 'free' && o.city === cid).length, cp = G.offs.filter(o => o.st === 'captive' && o.city === cid).length, kn = c.f >= 0 && c.f===Game.viewF(); const nb = CITIES[cid].adj.filter(j => G.cities[j].f >= 0 && G.cities[j].f !== c.f && !Game.isAlly(c.f, G.cities[j].f)).length;
       box.append(el('div', { class: 'cityfoot' }, (kn ? '재야 ' + fr + '명 · 포로 ' + cp + '명 · ' : '') + (nb ? '적 인접 ' + nb + '곳' : '후방')), el('div', { class: 'cityfoot wxline' }, (() => { const q = Battle.forecast(cid); return '이달 날씨 ' + q.list.slice(0, 3).map(a => a[0] + ' ' + a[1] + '%').join(' · ') + (q.bad ? ' — 조심: ' + q.bad.w : ''); })())); }
     if(turnRes&&cid!==G.cur)box.append(UI.btn('현재 차례 도시로',()=>{refresh(G.cur);MapView.centerOn(G.cur);},'gold'));
     $$('#cmds .btn').forEach(b => b.disabled = !turnRes || cid!==G.cur || c.f!==Game.viewF() || !!c.deleg);
-    MapView.select(cid); MapView.invalidate();
+    MapView.select(cid); MapView.redraw();
   }
   async function factionDesk(){
     if(!Game.G)return;const G=Game.G,f=Game.viewF();if(f<0)return;const own=G.cities.filter(c=>c.f===f),sum=k=>own.reduce((n,c)=>n+c[k],0),troops=own.reduce((n,c)=>n+Game.citySol(c.id),0);
@@ -444,7 +444,7 @@ window.addEventListener('load', () => {
   Portrait.loadAtlas().then(() => { if (Game.G) { Main.refresh(Game.G.cur ?? -1); } });
   Main.saveSettings();
   Main.title();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e=>console.warn('오프라인 설치 실패',e));
   document.addEventListener('visibilitychange', () => { if (document.hidden) Audio8.stop(); });
   document.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());

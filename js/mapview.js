@@ -20,7 +20,7 @@ const MapView = (() => {
   const LAKES = [[112.8, 29.3, 0.55, 0.35], [116.2, 29.1, 0.4, 0.5], [120.2, 31.2, 0.45, 0.35]];
   const MOUNT = [[113.6, 37.5, 1.1, 2.2], [108.5, 33.8, 2.6, 0.5], [108, 32.2, 2.2, 0.55], [113, 25.4, 3, 0.6], [101, 31, 2.2, 4], [100, 35, 1.6, 2], [103.8, 27.5, 1.6, 1.2], [110.4, 30.1, 0.9, 0.9], [118.5, 27.5, 1.6, 1.2], [116, 37.8, 0.2, 0.2], [106.5, 36, 0.8, 1.2], [111.5, 37.8, 0.6, 1.4], [110, 26.4, 1, 1], [107.4, 26.8, 1.6, 1.2], [116.8, 30.8, 0.6, 0.4]];
   const WALL = [[99.6, 39.8], [102.0, 38.6], [104.2, 37.6], [106.4, 38.4], [107.6, 39.4], [109.5, 39.2], [111.0, 40.0], [112.6, 40.4], [114.2, 40.8], [115.8, 40.6], [117.2, 40.4], [118.6, 40.1], [119.6, 39.9]];
-  let base = null, baseSeason = null, over = null, prov = null, land = null, cv, ctx, wrap;
+  let base=null,baseSeason=null,over=null,overKey='',prov=null,land=null,cv,ctx,wrap;
   const cam = { x: MW / 2, y: MH / 2, z: 1 };
   let onPeek = null, onPeekEnd = null, peeked = false, swallow = false; // 59차: 길게 눌러 도시 미리보기(손을 떼면 닫힘)
   let mode='faction',labelHits=[],atlasLayer=null,atlasSeason=null;const atlasNames=['spring','summer','autumn','winter'].flatMap(s=>['mountain','forest'].flatMap(k=>[0,1,2].map(v=>'atlas-'+k+'-'+s+'-'+v))); let onTap = null, highlight = new Set(), selected = -1, dirty = true, marks = [];
@@ -113,18 +113,18 @@ const MapView = (() => {
       const cl = cols[p]; if (!cl) continue;
       if (((x + y) & 1) === 0 || ((x ^ y) & 2)) { D[i * 4] = cl[0]; D[i * 4 + 1] = cl[1]; D[i * 4 + 2] = cl[2]; D[i * 4 + 3] = 120; }
     }
-    g.putImageData(img, 0, 0); over = c; dirty = true;
+    g.putImageData(img,0,0);over=c;overKey=Game.G?TouchMath.ownerKey(Game.G.cities):'';dirty=true;
   }
   function attach(wrapper) {
     wrap = wrapper; cv = el('canvas', { class: 'px' }); ctx = cv.getContext('2d'); wrap.prepend(cv);
     const ptrs = new Map(); let start = null, moved = false, pinch0 = null;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 1) { start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; moved = true; } });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 1) { start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)), z: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; moved = true; } });
     cv.addEventListener('pointermove', e => {
       if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 2 && pinch0) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(pinch0.z * d / pinch0.d, (a.x + b.x) / 2, (a.y + b.y) / 2); }
-      else if (ptrs.size === 1 && start) { const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.hypot(dx, dy) > 8) moved = true; if (moved) { const s = scale(); cam.x = start.cx - dx / s; cam.y = start.cy - dy / s; clampCam(); dirty = true; } }
+      else if (ptrs.size === 1 && start) { const dx = e.clientX - start.x, dy = e.clientY - start.y; if(TouchMath.moved(e.clientX,e.clientY,start.x,start.y,8))moved=true; if (moved) { const s = scale(); cam.x = start.cx - dx / s; cam.y = start.cy - dy / s; clampCam(); dirty = true; } }
     });
-    const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; if (ptrs.size === 0) { if (!moved) tap(e.clientX, e.clientY); start = null; } else { const [a] = [...ptrs.values()]; start = { x: a.x, y: a.y, cx: cam.x, cy: cam.y }; } };
+    const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; if (ptrs.size === 0) { if (!moved) tap(e.clientX, e.clientY); start = null; } else {const [a]=ptrs.values();start={x:a.x,y:a.y,cx:cam.x,cy:cam.y};moved=true;} };
     { // 59차: 길게(0.48초) 누르면 그 도시의 요약 카드를 띄운다. 움직이거나 두 손가락이 되면 취소, 손을 떼면 닫히고 탭으로 치지 않는다
       let peekT = 0;
       const peekCancel = () => { clearTimeout(peekT); if (peeked) { onPeekEnd && onPeekEnd(); } peeked = false; };
@@ -134,14 +134,14 @@ const MapView = (() => {
       cv.addEventListener('pointerup', () => setTimeout(peekCancel, 0)); cv.addEventListener('pointercancel', peekCancel); // 탭 판정(up) 뒤에 해제해야 미리보기 뒤에 탭으로 치지 않는다
        cv.addEventListener('contextmenu', e => e.preventDefault());
     }
-    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; pinch0 = null; });
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch0=null;moved=true;const a=ptrs.values().next().value;start=a?{x:a.x,y:a.y,cx:cam.x,cy:cam.y}:null;});
     cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(cam.z * (e.deltaY < 0 ? 1.15 : 0.87), e.clientX, e.clientY); }, { passive: false });
-    new ResizeObserver(() => { resize(); }).observe(wrap);
+    new ResizeObserver(()=>resize()).observe(wrap);window.addEventListener('resize',resize);
     UXArt.preload([...([0,1,2,3].map(i=>'castle-'+i)),...atlasNames,'atlas-pass','atlas-port','atlas-compass','map-front'],()=>{atlasLayer=null;dirty=true});
     resize(); loop();
   }
   let vw = 1, vh = 1, dpr = 1;
-  function resize() { const r = wrap.getBoundingClientRect(); dpr = Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, window.devicePixelRatio || 1); vw = Math.max(1, r.width); vh = Math.max(1, r.height); cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); clampCam(); dirty = true; }
+  function resize() { const r=wrap.getBoundingClientRect();if(r.width<2||r.height<2)return;dpr=Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, window.devicePixelRatio || 1); vw = Math.max(1, r.width); vh = Math.max(1, r.height); const nw=Math.round(vw*dpr),nh=Math.round(vh*dpr);if(cv.width!==nw)cv.width=nw;if(cv.height!==nh)cv.height=nh;labelHits=[]; clampCam(); dirty = true; }
   const minZ = () => Math.max(vw / MW, vh / MH);
   const scale = () => minZ() * cam.z;
   function clampCam() { const s = scale(); const hw = vw / s / 2, hh = vh / s / 2; cam.x = clamp(cam.x, hw, MW - hw); cam.y = clamp(cam.y, hh, MH - hh); }
@@ -224,7 +224,7 @@ const MapView = (() => {
   function draw(blink) {
     const season = SEASON(Game.G ? Game.G.month : 1);
     if (!base || baseSeason !== season) buildBase(season);
-    if (!over) buildOverlay();
+    const key=Game.G?TouchMath.ownerKey(Game.G.cities):'';if(!over||key!==overKey)buildOverlay();
     const s = scale(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#24488c'; ctx.fillRect(0, 0, vw, vh);
     const ox = vw / 2 - cam.x * s, oy = vh / 2 - cam.y * s;

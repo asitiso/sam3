@@ -416,23 +416,23 @@ const Battle = (() => {
   }
   function log(t) { B.log.push(fixJosa(t)); if (B.log.length > 40) B.log.shift(); const L = $('#blog'); if (L) L.innerHTML = B.log.slice(-4).map(x => el('div', {}, x).outerHTML).join(''); }
   // ---------- 화면 ----------
-  let side, topbar;
+  let side,topbar,battleObserver=null,battleRAF=0,battleResizeHandler=null;
   function buildScreen() {
     const scr = $('#battle'); scr.innerHTML = ''; scr.classList.remove('hidden'); $('#main').classList.add('hidden');
     topbar = el('div', { class: 'topbar' });
     const mapw = el('div', { class: 'bmap' }); cv = el('canvas', { class: 'px' }); mapw.append(cv);
-    mapw.append(el('div', { class: 'mapctl' }, UI.btn('＋', () => { view.z = clamp(view.z * 1.25, 1, 3); clampView(); dirty = true; }), UI.btn('－', () => { view.z = clamp(view.z / 1.25, 1, 3); clampView(); dirty = true; }), UI.btn('전체',()=>{view.z=1;clampView();dirty=true;})));
+    mapw.append(el('div', { class: 'mapctl' }, UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-plus'),alt:'확대'}),()=>{view.z=clamp(view.z*1.25,1,3);clampView();dirty=true;}),UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-minus'),alt:'축소'}),()=>{view.z=clamp(view.z/1.25,1,3);clampView();dirty=true;}),UI.btn(el('img',{class:'navicon',src:UXArt.url('nav-fit'),alt:'전장 전체'}),()=>{view.z=1;clampView();dirty=true;})));
     side = el('div', { class: 'bside' });
     scr.append(topbar, el('div', { class: 'bbody' }, mapw, side));
     ctx = cv.getContext('2d');
     input(mapw);
-    new ResizeObserver(() => resize(mapw)).observe(mapw); resize(mapw);
+    if(battleObserver)battleObserver.disconnect();if(battleResizeHandler)window.removeEventListener('resize',battleResizeHandler);battleResizeHandler=()=>{if(B&&mapw.isConnected)resize(mapw);};battleObserver=new ResizeObserver(battleResizeHandler);battleObserver.observe(mapw);window.addEventListener('resize',battleResizeHandler);resize(mapw);
     buildTiles(); terrainLayer=null; terrainKey=''; UXArt.preload(["unit-inf-0","unit-inf-1","unit-cav-0","unit-cav-1","unit-xbow-0","unit-xbow-1","unit-sxbow-0","unit-sxbow-1","unit-beast-0","unit-beast-1","unit-rattan-0","unit-rattan-1","unit-tiger-0","unit-tiger-1","unit-cata-0","unit-cata-1","unit-cbow-0","unit-cbow-1","unit-ram-0","unit-ram-1","unit-mong-0","unit-mong-1","unit-nusun-0","unit-nusun-1","unit-boat-0","unit-boat-1","unit-flag-0","unit-flag-1"],()=>{dirty=true});
     UXArt.preload(["sprite-inf-0-0","sprite-inf-0-1","sprite-inf-0-2","sprite-inf-0-3","sprite-inf-1-0","sprite-inf-1-1","sprite-inf-1-2","sprite-inf-1-3","sprite-cav-0-0","sprite-cav-0-1","sprite-cav-0-2","sprite-cav-0-3","sprite-cav-1-0","sprite-cav-1-1","sprite-cav-1-2","sprite-cav-1-3","sprite-xbow-0-0","sprite-xbow-0-1","sprite-xbow-0-2","sprite-xbow-0-3","sprite-xbow-1-0","sprite-xbow-1-1","sprite-xbow-1-2","sprite-xbow-1-3","sprite-sxbow-0-0","sprite-sxbow-0-1","sprite-sxbow-0-2","sprite-sxbow-0-3","sprite-sxbow-1-0","sprite-sxbow-1-1","sprite-sxbow-1-2","sprite-sxbow-1-3","sprite-rattan-0-0","sprite-rattan-0-1","sprite-rattan-0-2","sprite-rattan-0-3","sprite-rattan-1-0","sprite-rattan-1-1","sprite-rattan-1-2","sprite-rattan-1-3","sprite-tiger-0-0","sprite-tiger-0-1","sprite-tiger-0-2","sprite-tiger-0-3","sprite-tiger-1-0","sprite-tiger-1-1","sprite-tiger-1-2","sprite-tiger-1-3","sprite-beast-0-0","sprite-beast-0-1","sprite-beast-0-2","sprite-beast-0-3","sprite-beast-1-0","sprite-beast-1-1","sprite-beast-1-2","sprite-beast-1-3"],()=>{dirty=true});
     UXArt.preload(Object.keys(TER).map(t=>terrainName(t)),()=>{terrainKey='';dirty=true});
-    UXArt.preload(['attack','fire','arrow','dust','rally','gate'].map(k=>'fx-'+k),()=>{dirty=true}); renderSide(); loop();
+    UXArt.preload(['attack','fire','arrow','dust','rally','gate'].map(k=>'fx-'+k),()=>{dirty=true}); renderSide();if(battleRAF)cancelAnimationFrame(battleRAF);loop();
   }
-  function resize(w) { const r = w.getBoundingClientRect(); const dpr = Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, devicePixelRatio || 1); view.vw = r.width; view.vh = r.height; view.dpr = dpr; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const s1 = r.width / ((COLS + 0.5) * Math.sqrt(3)), s2 = r.height / ((ROWS - 1) * 1.5 + 2); view.base = Math.min(s1, s2); clampView(); dirty = true; }
+  function resize(w) { const r=w.getBoundingClientRect();if(r.width<2||r.height<2)return;const dpr=Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, devicePixelRatio || 1); view.vw = r.width; view.vh = r.height; view.dpr = dpr; const nw=Math.round(r.width*dpr),nh=Math.round(r.height*dpr);if(cv.width!==nw)cv.width=nw;if(cv.height!==nh)cv.height=nh; const s1 = r.width / ((COLS + 0.5) * Math.sqrt(3)), s2 = r.height / ((ROWS - 1) * 1.5 + 2); view.base = Math.min(s1, s2); clampView(); dirty = true; }
   function clampView() { const s = view.base * view.z; view.s = s; const W = (COLS + 0.5) * Math.sqrt(3) * s, H = ((ROWS - 1) * 1.5 + 2) * s; view.ox = W <= view.vw ? (view.vw - W) / 2 : clamp(view.ox, view.vw - W, 0); view.oy = H <= view.vh ? (view.vh - H) / 2 : clamp(view.oy, view.vh - H, 0); }
   const hc = (x, y) => [view.ox + view.s * Math.sqrt(3) * (x + 0.5 + 0.5 * (y & 1)), view.oy + view.s * (1 + 1.5 * y)];
   function focusUnit(u) { if (!u) return; const target=clamp(Math.max(view.z,38/(Math.sqrt(3)*view.base)),1,3);if(target>view.z){view.z=target;clampView();} const [x,y] = hc(u.x,u.y); view.ox += view.vw/2-x; view.oy += view.vh/2-y; clampView(); dirty = true; }
@@ -440,14 +440,14 @@ const Battle = (() => {
   function input(w) {
     const ptrs = new Map(); let st = null, moved = false, pin = null;
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { st = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const r=cv.getBoundingClientRect(), mx=(a[0]+b[0])/2-r.left, my=(a[1]+b[1])/2-r.top; pin = { d: Math.max(1,Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx:(mx-view.ox)/view.s, wy:(my-view.oy)/view.s }; moved = true; } });
-    cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (pin && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; view.z = clamp(pin.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d, 1, 3); const r=cv.getBoundingClientRect(), s=view.base*view.z; view.ox=(a[0]+b[0])/2-r.left-pin.wx*s; view.oy=(a[1]+b[1])/2-r.top-pin.wy*s; clampView(); dirty = true; } else if (st && ptrs.size === 1) { const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.ox = st.ox + dx; view.oy = st.oy + dy; clampView(); dirty = true; } } });
+    cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (pin && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; view.z=TouchMath.pinch(pin.z,pin.d,Math.hypot(a[0]-b[0],a[1]-b[1]),1,3); const r=cv.getBoundingClientRect(), s=view.base*view.z; view.ox=(a[0]+b[0])/2-r.left-pin.wx*s; view.oy=(a[1]+b[1])/2-r.top-pin.wy*s; clampView(); dirty = true; } else if (st && ptrs.size === 1) { const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.ox = st.ox + dx; view.oy = st.oy + dy; clampView(); dirty = true; } } });
     // 60차: 전장을 길게 누르면 그 칸의 부대·지형 카드를 보여 준다 (적 부대도 선택하지 않고 확인, 손을 떼면 닫힘 · 이어지는 탭은 무시)
     let pT = 0; const pEnd = () => { clearTimeout(pT); document.querySelectorAll('.peek.bpk').forEach(p => p.remove()); };
     cv.addEventListener('pointerdown', e => { pEnd(); bpeeked = false; const px = e.clientX, py = e.clientY; pT = setTimeout(() => { if (moved || ptrs.size !== 1 || !B || B.over) return; const h = hexAt(px, py); if (!h) return; bpeeked = true; peekHex(h[0], h[1], px, py); }, 480); });
     cv.addEventListener('pointermove', e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) pEnd(); });
     cv.addEventListener('pointerup', () => setTimeout(() => { pEnd(); bpeeked = false; }, 0)); cv.addEventListener('pointercancel', () => { pEnd(); bpeeked = false; }); cv.addEventListener('contextmenu', e => e.preventDefault());
     const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pin = null; if (ptrs.size === 1) { const [a]=ptrs.values(); st={x:a[0],y:a[1],ox:view.ox,oy:view.oy}; moved=true; } if (!ptrs.size) { if (!moved) tapAt(e.clientX, e.clientY); st = null; } };
-    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); st = null; pin = null; });
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pin=null;moved=true;const a=ptrs.values().next().value;st=a?{x:a[0],y:a[1],ox:view.ox,oy:view.oy}:null;});
   }
   let bpeeked = false;
   function peekHex(x, y, sx, sy) {
@@ -522,7 +522,7 @@ const Battle = (() => {
   }
   // ---------- 그리기 ----------
   let fr = 0, lastT = 0;
-  function loop(t = 0) { if (!B || B.over && B.closed) return; requestAnimationFrame(loop);if(document.hidden)return; if (t - lastT > 220) { lastT = t; fr++; dirty = true; } if(B.anim.length||(B.fxs&&B.fxs.length)||(B.pops&&B.pops.length))dirty=true; if (dirty) { dirty = false; draw(t); } }
+  function loop(t = 0) { if (!B || B.over && B.closed) return; battleRAF=requestAnimationFrame(loop);if(document.hidden)return; if (t - lastT > 220) { lastT = t; fr++; dirty = true; } if(B.anim.length||(B.fxs&&B.fxs.length)||(B.pops&&B.pops.length))dirty=true; if (dirty) { dirty = false; draw(t); } }
   let terrainLayer=null, terrainKey='';
   function terrainName(t){return 'terrain-'+({봄:'spring',여름:'summer',가을:'autumn',겨울:'winter'}[B.season]||'summer')+'-'+t;}
   function drawTerrain(g,tw,th){
@@ -1147,7 +1147,7 @@ const Battle = (() => {
     const res = { winner, captured: B.captured.filter(c => c.o.st !== 'dead'), killed: B.killed, rice: Math.max(0, B.rice[0]) };
     Game.C(B.city).rice = Math.max(0, B.rice[1]);
     // 원군으로 참전했으나 공격측 offs에 없는 무장 처리: 승리 시 함께 입성
-    B.closed = true; $('#battle').classList.add('hidden'); const r = B.resolve; const bb = B; B = null; side = null;
+    B.closed=true;if(battleRAF)cancelAnimationFrame(battleRAF);battleRAF=0;if(battleObserver)battleObserver.disconnect();battleObserver=null;if(battleResizeHandler)window.removeEventListener('resize',battleResizeHandler);battleResizeHandler=null;terrainLayer=null;$('#battle').classList.add('hidden'); const r = B.resolve; const bb = B; B = null; side = null;
     // 원군(공격측)이 승리 후 입성하도록
     for (const u of bb.units) if (u.side === 0 && u.reinf !== undefined && u.alive && winner === 0) bb.setup.att.offs.push(u.o);
     r(res);
