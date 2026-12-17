@@ -204,7 +204,7 @@ const UI = (() => {
         if (opts.multi) info.textContent = (opts.info ? opts.info([...sel]) + '  ' : '') + '선택: ' + sel.size + (opts.max ? '/' + opts.max : '');
         else if (opts.info) info.textContent = opts.info([]);
         else if (opts.tabs && opts.tabs[tab].note) info.textContent = opts.tabs[tab].note(rs);
-        if (q) info.textContent += ' · 검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오'); if(cards&&!rs.length)cardList.append(el('p',{},'표시할 장수가 없습니다.'));wrap.scrollTop=oldScroll;
+        if(!opts.multi&&!opts.info&&!(opts.tabs&&opts.tabs[tab].note))info.textContent='';if (q) info.textContent += ' · 검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오'); if(cards&&!rs.length)cardList.append(el('p',{},'표시할 장수가 없습니다.'));wrap.scrollTop=oldScroll;
       }
       const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, tbar, sbox, fbar, controls, wrap, info), { title, style: { width: opts.width || 'min(100%,52em)' } });
       drawT(); drawF();

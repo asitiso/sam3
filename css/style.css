@@ -363,3 +363,6 @@ html.modern-ui{--gold:#e5c58c;--frame:#8c927f;--edge:#516056;--dim:#cbd3c6}
 
 /* City browsing and panorama detail */
 .citynav{display:flex;gap:3px;flex:none}.citynav .btn{flex:1;min-height:38px;font-size:12px;padding:2px}.citypicture{display:block;width:100%;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;flex:none}.citypicture .citypanorama{display:block;max-height:56px}.cityfull,.tbanner.cityfull{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;border-radius:4px}@media(pointer:coarse){.citynav .btn{min-height:44px}}@media(max-height:420px){.citypicture .citypanorama{height:36px;max-height:36px}}
+
+/* Tactical HUD: recognizable action symbols and consistent slots */
+.bacts .btn .bico,.battlefooter .btn .bico{width:20px;height:20px;object-fit:contain;image-rendering:auto;flex:none}.bacts .btn{gap:3px}.battlefooter{display:grid;grid-template-columns:1fr 1.2fr .8fr;gap:3px}.battlefooter .btn{min-width:0;min-height:44px;padding:2px}.battlehp{height:6px;margin-top:4px;background:#162921;border:1px solid #809080;border-radius:4px;overflow:hidden}.battlehp i{display:block;height:100%;background:linear-gradient(90deg,#789867,#b6c78c)}@media(max-height:420px){.battlefooter .btn{font-size:11px}.battlefooter .btn .bico{width:14px;height:14px}.bacts .btn .bico{width:17px;height:17px}}

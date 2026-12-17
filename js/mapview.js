@@ -202,7 +202,7 @@ const MapView = (() => {
   let t0 = 0, wxLast = 0;
   function loop(t = 0) {
     requestAnimationFrame(loop);
-    if (!cv || !cv.isConnected || cv.offsetParent === null) return;
+    if(document.hidden||!cv||!cv.isConnected||cv.offsetParent===null)return;
     const blink = Math.floor(t / 400) % 2; if (blink !== t0) { t0 = blink; if (highlight.size || selected >= 0 || marks.length) dirty = true; }
     if (flies.length) dirty = true;
     if (t - wxLast > 66 && wxOn()) { wxLast = t; dirty = true; }

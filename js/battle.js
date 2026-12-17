@@ -522,7 +522,7 @@ const Battle = (() => {
   }
   // ---------- 그리기 ----------
   let fr = 0, lastT = 0;
-  function loop(t = 0) { if (!B || B.over && B.closed) return; requestAnimationFrame(loop); if (t - lastT > 220) { lastT = t; fr++; dirty = true; } if (B.anim.length || (B.fxs && B.fxs.length)) dirty = true; if (dirty) { dirty = false; draw(t); } }
+  function loop(t = 0) { if (!B || B.over && B.closed) return; requestAnimationFrame(loop);if(document.hidden)return; if (t - lastT > 220) { lastT = t; fr++; dirty = true; } if(B.anim.length||(B.fxs&&B.fxs.length)||(B.pops&&B.pops.length))dirty=true; if (dirty) { dirty = false; draw(t); } }
   let terrainLayer=null, terrainKey='';
   function terrainName(t){return 'terrain-'+({봄:'spring',여름:'summer',가을:'autumn',겨울:'winter'}[B.season]||'summer')+'-'+t;}
   function drawTerrain(g,tw,th){
@@ -654,13 +654,14 @@ const Battle = (() => {
     const planned=B.plan;if(RoutePreview.valid(planned,u,B.reach)&&isHumanTurn()&&B.mode!=='target'){box.append(el('div',{class:'moveplan'},el('span',{},TER[B.map[planned.y][planned.x]].n+' · 이동 비용 '+B.reach.get(planned.key)),el('div',{class:'moveplanbuttons'},UI.btn([el('img',{src:UXArt.url('tactical-confirm'),alt:''}),'이동'],()=>commitMove(planned),'gold'),UI.btn([el('img',{src:UXArt.url('tactical-cancel'),alt:''}),'취소'],()=>{B.plan=null;dirty=true;renderSide()}))));}
     const inspect = B.inspect;
     if (u && u.side === B.side && isHumanTurn() && !u.acted && inspect && inspect.alive && inspect.side !== u.side && !(inspect.hid && B.human[1-inspect.side] && !B.human[inspect.side])) { const q=estAtk(u,inspect), sk=estSkill(u,inspect); box.append(el('div',{class:'combatpreview'},el('b',{},inspect.o.n+' · 예상 피해'),el('div',{},'적 −'+fmt(q.lo)+'~'+fmt(q.hi)),el('div',{},q.ranged?'반격 없음':'아군 −'+fmt(q.clo)+'~'+fmt(q.chi)),el('div',{},q.d>q.reach?'사거리 밖 · 접근 가정':('화계 '+(sk.fire.ok?pct(sk.fire.p):'불가')+' · '+(sk.trickOk?sk.trick.map(t=>t.n+' '+pct(t.p)).join(' / '):'계략 불가'))))); }
+    if(u&&u.alive){const bar=el('div',{class:'battlehp',role:'progressbar','aria-label':'병력 잔존 비율','aria-valuenow':Math.round(100*u.sol/Math.max(1,u.sol0))},el('i',{style:{width:clamp(100*u.sol/Math.max(1,u.sol0),0,100)+'%'}}));box.append(bar);}
     side.append(box);
     if(isHumanTurn()&&!B.setup.watch){const strip=el('div',{class:'unitstrip','aria-label':'아군 부대 목록'});for(const a of B.units.filter(z=>z.alive&&z.side===B.side)){const b=UI.btn([el('img',{src:UXArt.url('unit-'+a.type+'-'+a.side),alt:''}),el('span',{},a.o.n),el('small',{},a.acted?'완료':fmt(a.sol))],()=>{if(B.mode==='target')return;if(B.undo&&B.undo.u!==a)B.undo=null;B.sel=a;B.inspect=null;B.reach=!a.acted&&!a.moved&&!a.conf?reachable(a):null;B.mode=a.acted?'idle':'act';focusUnit(a);renderSide();},(a===B.sel?'sel ':'')+(a.acted?'unitdone':''));b.disabled=B.mode==='target';strip.append(b);}side.append(strip);}
     const acts = el('div', { class: 'bacts' });
     const mine = u && u.side === B.side && isHumanTurn() && !u.acted;
     const TIP = { 진형: '대장 부대의 행동을 써서 전군의 진형을 바꿉니다. 상성은 바꾼 즉시 적용됩니다.', 특기: '첩보(정찰)·치료 특기를 가진 무장의 전용 명령입니다. 계략 단추에는 신산(반간)·외교(권고) 등이 있습니다.', 공격: '인접(노병은 원거리) 적 부대를 공격합니다. 반격을 받을 수 있습니다.', 화계: '숲·초원 등에 불을 지릅니다. 바람 방향으로 번지고 비·눈에는 쓸 수 없습니다.', 계략: '혼란·위보·동사토·낙석 중 하나를 겁니다. 지력 차이가 성공률을 좌우합니다.', 일기토: '인접한 적 장수에게 일대일 승부를 신청합니다. 이기면 적을 베거나 사로잡습니다.', 고무: '자신과 주변 아군의 훈련을 올리고 혼란을 풉니다.', 대기: '이번 날은 행동을 마칩니다.', 퇴각: '전장에서 이웃 아군 도시로 물러납니다.', '원군 요청': '이웃 아군 도시에서 지원군을 부릅니다.', '자동 전투': '남은 전투를 컴퓨터에게 맡깁니다.' };
-    const ICO = { 전법: 'tactic', 공격: 'sword', 화계: 'fire', 계략: 'scroll', 일기토: 'duel', 고무: 'drum', 대기: 'wait', 퇴각: 'flee' };
-    const A = (label, fn, dis, cls = '') => { const ic = ICO[label]; const b = UI.btn(ic ? [el('img', { class: 'bico px', src: actIcon(ic), alt: '' }), label] : label, fn, cls); if (dis) b.disabled = true; if (TIP[label]) UI.longPress(b, () => UI.toast(label + ': ' + TIP[label])); acts.append(b); };
+    const ICO = { 전법:'tactic',공격:'attack',화계:'fire',계략:'scheme',일기토:'duel',고무:'rally',대기:'wait',퇴각:'retreat',특기:'tactic',진형:'formation','이동 취소':'undo','원군 요청':'reinforce','자동 전투':'auto','수동 전환':'auto' };
+    const A = (label, fn, dis, cls = '') => { const ic = ICO[label]; const b = UI.btn(ic ? [el('img', { class: 'bico px', src: UXArt.url('action-'+ic), alt: '' }), label] : label, fn, cls); if (dis) b.disabled = true; if (TIP[label]) UI.longPress(b, () => UI.toast(label + ': ' + TIP[label])); acts.append(b); };
     if (B.setup.watch) { A(B.fast ? '▶ 보통 속도' : '» 빨리 감기', () => { B.fast = !B.fast; renderSide(); }, false, 'gold'); }
     else if (B.mode === 'target') { A('취소', () => { B.mode = 'act'; B.targets = null; dirty = true; renderSide(); }, false, 'red'); }
     else {
@@ -685,15 +686,15 @@ const Battle = (() => {
       A('고무', () => { const g = [u, ...nb(u.x, u.y).map(([a, b]) => unitAt(a, b)).filter(z => z && z.side === u.side)]; for (const z of g) { z.o.tr = Math.min(100, z.o.tr + (ab(u, '인덕') ? 12 : 6)); z.conf = 0; pop(z.x, z.y, '사기↑', '#80ff80'); } u.cheered = true; if(!Main.settings.lowfx)fxAdd('rally',u.x,u.y,u.x,u.y); log(u.o.n + '이(가) 병사들을 고무했다! (주변 아군 훈련 +6, 혼란 해제)'); Audio8.sfx('fanfare'); u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide(); }, !mine || S(u.o, 'c') < 70 || u.cheered, '');
       A('대기', () => { u.acted = true; u.moved = true; B.sel = null; B.reach = null; B.mode = 'idle'; dirty = true; renderSide(); }, !mine);
       A('퇴각', async () => { if (await UI.confirm(u.o.n + ' 부대를 전장에서 퇴각시킵니까?')) { retreat(u); renderSide(); checkEnd(); } }, !mine);
-      A(B.undo ? '이동 취소' : '원군 요청', () => B.undo ? undoMove() : reinforce(B.side), !isHumanTurn() || (!B.undo && B.reinf[B.side] >= 2));
+      A('이동 취소',undoMove,!isHumanTurn()||!B.undo);A('원군 요청',()=>reinforce(B.side),!isHumanTurn()||B.reinf[B.side]>=2);
       A(B.auto[B.side] ? '수동 전환' : '자동 전투', () => { B.auto[B.side] = !B.auto[B.side]; if (B.auto[B.side]) { B.sel = null; B.reach = null; endPhase(); } renderSide(); }, !B.human[B.side]);
     }
     side.append(acts);
     side.append(el('div', { class: 'win blog', id: 'blog' }));
     const remaining = B.units.filter(u=>u.alive && u.side===B.side && !u.acted).length;
-    const next = UI.btn('다음 부대 '+remaining, nextUnit); next.disabled = !isHumanTurn() || !remaining || B.mode==='target';
-    const endb = UI.btn('턴 종료 ▶', () => endPhase(), 'gold'); if (!isHumanTurn()) endb.disabled = true;
-    side.append(el('div',{class:'battlefooter'},next,endb));
+    const next = UI.btn([el('img',{class:'bico',src:UXArt.url('action-next'),alt:''}),'다음 '+remaining], nextUnit); next.disabled = !isHumanTurn() || !remaining || B.mode==='target';
+    const endb = UI.btn('턴 종료 ▶', async()=>{if(!isHumanTurn())return;if(Main.settings.endconfirm!==false&&remaining>0&&!await UI.confirm('미행동 부대 '+remaining+'개가 있습니다. 턴을 종료합니까?'))return;if(isHumanTurn())endPhase();}, 'gold'); if (!isHumanTurn()) endb.disabled = true;
+    const logb=UI.btn([el('img',{class:'bico',src:UXArt.url('action-log'),alt:''}),'기록'],async()=>{const lines=B.log.filter(Boolean).slice(-40);await UI.msg(lines.join('\n')||'기록 없음',{title:'전투 기록',noHist:true});});side.append(el('div',{class:'battlefooter'},next,endb,logb));
     log('');
     B.log.pop();
   }
@@ -716,7 +717,7 @@ const Battle = (() => {
     (P[k] || (() => {}))();
     return _aic[k] = cv.toDataURL();
   }
-  const isHumanTurn = () => B.human[B.side] && !B.auto[B.side] && !B.over;
+  const isHumanTurn = () => !!B&&B.human[B.side]&&!B.auto[B.side]&&!B.over&&!B.ending;
   // ---------- 이동 ----------
   function reachable(u) {
     const ci = TYPE[u.type].ci;
@@ -745,6 +746,7 @@ const Battle = (() => {
     if (!B || B.over || B.ending || bpeeked) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
     if (B.setup.watch) return;
     else if (B.mode === 'target') {
+      if(!isHumanTurn()||!B.sel||!B.sel.alive||B.sel.acted||B.sel.side!==B.side)return;
       if (B.targets && B.targets.some(([a, b]) => a === x && b === y)) { const k = B.tkind; B.mode = 'idle'; B.targets = null; doAction(B.sel, k, x, y); } else Audio8.sfx('err');
       return;
     }
@@ -787,7 +789,7 @@ const Battle = (() => {
   function tacTargets(u, key) { B.tkey = key; return targetsFor(u, 'tac'); }
   function _noop() {
   }
-  function startTarget(k) { const u = B.sel; if (k === 'fire' && u) UI.toast('화계 ' + pct(fireP(u, null, u.x, u.y) - 0.0) + ' (대상 칸·적 지력에 따라 변동)'); B.tkind = k; B.targets = targetsFor(u, k); B.mode = 'target'; B.reach = null; renderSide(); dirty = true; }
+  function startTarget(k) { const u=B.sel;if(!isHumanTurn()||!u||u.acted||!u.alive||u.side!==B.side)return;B.plan=null; if (k === 'fire' && u) UI.toast('화계 ' + pct(fireP(u, null, u.x, u.y) - 0.0) + ' (대상 칸·적 지력에 따라 변동)'); B.tkind = k; B.targets = targetsFor(u, k); B.mode = 'target'; B.reach = null; renderSide(); dirty = true; }
   function lead(u) { return B.map[u.y][u.x] === 'W' ? S(u.o, 'v') : S(u.o, 'l'); }
   // ===== 특기 연동 전술 (확률 표시용 함수) =====
   const xp = (u, k) => { const X = B && B.setup.xp; if (X && u) { const e = X[u.o.id] = X[u.o.id] || {}; e[k] = (e[k] || 0) + 1; } };
@@ -881,7 +883,7 @@ const Battle = (() => {
   function dmg(a, d, ranged, f = 0.85 + Math.random() * 0.3) { return Math.max(1, Math.round(dmgRaw(a, d, ranged) * f)); }
   // 61차: u가 e를 지금 위치에서 공격할 때의 예상 피해 범위와 반격 범위 — doAction의 atk 분기와 같은 식(난수 계수 0.85~1.15, 복병 ×1.3, 반격은 줄어든 적 병력으로 계산하고 ×0.5)
   function estAtk(u, e) {
-    const d0 = dist(u.x, u.y, e.x, e.y), rch = TYPE[u.type].range || 1, ranged = d0 > 1 && d0 <= rch, m = u.hid ? 1.3 : 1, raw = dmgRaw(u, e, ranged);
+    const d0=dist(u.x,u.y,e.x,e.y),baseRange=TYPE[u.type].range||1,rch=baseRange+(baseRange>1&&B.map[u.y][u.x]==='M'?1:0),ranged=d0>1&&d0<=rch, m = u.hid ? 1.3 : 1, raw = dmgRaw(u, e, ranged);
     const one = f => Math.min(e.sol, Math.round(Math.max(1, Math.round(raw * f)) * m)), lo = one(.85), hi = one(1.15); let clo = 0, chi = 0;
     if (!ranged) { const s0 = e.sol; try { e.sol = s0 - hi; clo = e.sol > 0 ? Math.min(u.sol, Math.round(dmg(e, u, false, .85) * .5)) : 0; e.sol = s0 - lo; chi = e.sol > 0 ? Math.min(u.sol, Math.round(dmg(e, u, false, 1.15) * .5)) : 0; } finally { e.sol = s0; } }
     return { lo, hi, clo, chi, ranged, amb: !!u.hid, reach: rch, d: d0 };
@@ -1065,7 +1067,7 @@ const Battle = (() => {
     if (!B || B.over) return;
     if (B.over) return;
     for (const u of B.units) if (u.side === B.side && u.alive) { u.moved = !!u.conf; u.acted = !!u.conf; }
-    B.sel = null; B.reach = null; B.mode = 'idle'; B.undo = null; renderSide(); dirty = true;
+    B.sel=null;B.reach=null;B.mode='idle';B.undo=null;B.inspect=null;B.plan=null;B.targets=null;renderSide();dirty=true;
     if (B.human[B.side] && !B.auto[B.side]) { UI.toast((B.side === 0 ? '공격군' : '수비군') + ' 차례 — ' + Game.fname(B.f[B.side])); return; }
     await aiPhase(); if (!B || B.over) return;
     if (!B.over) endPhase();
