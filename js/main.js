@@ -90,10 +90,10 @@ const Main = (() => {
   function title() {
     screens('title'); UI.closeAll();
     const t = $('#title'); t.innerHTML = '';
-    t.append(el('img', { class: 'bg px', src: 'assets/img/title.png', alt: '' }));
-    const logo = el('div', { class: 'logo' }, el('div', { class: 't1' }, '천하쟁패록'), el('div', { class: 't2' }, '천하통일 · 삼국시대 전략'));
-    t.append(logo);
-    const tap = el('div', { class: 'tap' }, '화면을 터치하여 시작');
+    t.append(el('img',{class:'bg'+(settings.classicUI?' px':' titleart'),src:settings.classicUI?'assets/img/title.png':UXArt.url('intro-title-landscape'),alt:''}));
+    const logo = el('div', { class: 'logo' },settings.classicUI?null:el('img',{class:'titleemblem',src:UXArt.url('intro-emblem'),alt:''}),el('div', { class: 't1' }, '천하쟁패록'), el('div', { class: 't2' }, '천하통일 · 삼국시대 전략'));
+    t.classList.remove('title-ready');t.append(logo);
+    const tap = el('button',{class:'btn gold tap',type:'button'},'시작하기');
     t.append(tap, el('div', { class: 'foot' }, '비공식 팬 제작 리메이크 · 모든 그래픽/음악은 새로 제작'));
     const inst = UI.btn('앱 설치', async () => {
       if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; inst.classList.add('hidden'); }
@@ -105,10 +105,10 @@ const Main = (() => {
     const start = async () => {
       t.removeEventListener('click', start);
       Audio8.init(); saveSettings(); goFullscreen(); Audio8.play('title'); Audio8.sfx('gong');
-      tap.remove(); await sleep(250);
+      tap.remove();t.classList.add('title-ready');
       const m = el('div', { class: 'menu' },
-        UI.btn('새 게임', () => newGameFlow(), 'gold'),
-        UI.btn('이어하기', async () => { if (!Save.any()) { UI.toast('저장된 게임이 없습니다'); return; } await Save.loadMenu(); }),
+        UI.btn('새 게임', () => guard(newGameFlow), 'gold'),
+        UI.btn('이어하기',()=>guard(async()=>{if(!Save.any()){UI.toast('저장된 게임이 없습니다');return;}await Save.loadMenu();})),
         UI.btn('저장 가져오기', () => Save.importMenu()),
         ...(Save.any() ? [UI.btn('저장 내보내기', () => Save.exportMenu())] : []),
         UI.btn('설정', () => settingsMenu()),
@@ -116,7 +116,7 @@ const Main = (() => {
         UI.btn('전체화면', () => goFullscreen()));
       logo.append(m);
     };
-    t.addEventListener('click', start);
+    t.addEventListener('click',start);tap.addEventListener('click',e=>{e.stopPropagation();start();},{once:true});
   }
   async function newGameFlow() {
     // 시나리오 선택
@@ -125,11 +125,11 @@ const Main = (() => {
       const h = UI.custom(grid, { title: '시나리오 선택', style: { width: 'min(100%,60em)' } });
       for (const s of SCENARIOS) {
         const card = el('button', { class: 'btn', style: { flexDirection: 'column', alignItems: 'stretch', padding: '.3em', textAlign: 'left' }, onclick: () => { Audio8.sfx('ok'); h.close(); res(s); } },
-          el('span', { class: 'scpic' }, el('img', { class: 'px', src: 'assets/img/' + s.img + '.png', style: { width: '100%', aspectRatio: '16/9', objectFit: 'cover', border: '.1em solid #000', display: 'block' } }), el('span', { class: 'yrbadge' }, s.y + '년'), el('span', { class: 'rlbadge' }, '군주 ' + s.rulers.length)),
+          el('span', { class: 'scpic' }, el('img', { class: settings.classicUI?'px':'scenarioart', src: settings.classicUI?'assets/img/'+s.img+'.png':UXArt.url('intro-'+s.img), style: { width: '100%', aspectRatio: '16/9', objectFit: 'cover', border: '.1em solid #000', display: 'block' } }), el('span', { class: 'yrbadge' }, s.y + '년'), el('span', { class: 'rlbadge' }, '군주 ' + s.rulers.length)),
           el('b', { style: { color: 'var(--gold)', margin: '.2em 0' } }, s.t), el('small', { style: { fontSize: '.78em', lineHeight: 1.35 } }, s.desc));
         grid.append(card);
       }
-      h.box.append(el('div', { class: 'mbtns' }, UI.btn('취소', () => { h.close(); res(null); }, 'red')));
+      h.cancel=()=>{h.close();res(null)};h.box.append(el('div',{class:'mbtns'},UI.btn('취소',h.cancel,'red')));
     });
     if (!sc) return;
     // 신군주 등록 여부
@@ -145,11 +145,11 @@ const Main = (() => {
     }
     // 군주 선택 (1~8명, 핫시트)
     const rows = sc.rulers.map(rid => { const cs = sc.cities.filter(c => c.o === rid); return { id: rid, n: OFFICERS[rid].n, cities: cs.length, gold: cs.reduce((s, c) => s + c.gold, 0), offs: sc.offs.filter(o => o[2] === rid).length, sol: sc.offs.filter(o => o[2] === rid).reduce((s, o) => s + o[4], 0), cap: CITIES[cs[0] ? cs[0].c : 0].n }; });
-    const picked = await UI.table(customs.length ? '함께 플레이할 역사 군주 (선택 안 해도 됨)' : '플레이할 군주 선택 (1~8명 · 여러 명 선택 시 번갈아 플레이)', [{ k: 'n', label: '군주' }, { k: 'cap', label: '본거지' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', f: r => fmt(r.sol) }, { k: 'gold', label: '금' }], rows, { multi: true, max: 8 - customs.length, noAll: true, okLabel: '결정', min: customs.length ? 0 : 1 });
+    const picked = await UI.table(customs.length ? '함께 플레이할 역사 군주 (선택 안 해도 됨)' : '플레이할 군주 선택 (1~8명 · 여러 명 선택 시 번갈아 플레이)', [{ k: 'n', label: '군주' }, { k: 'cap', label: '본거지' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', f: r => fmt(r.sol) }, { k: 'gold', label: '금' }], rows, { multi: true, max: 8 - customs.length, noAll:true,officerCards:true,search:r=>r.n+' '+r.cap,sortKey:'cities',okLabel:'결정',min:customs.length?0:1 });
     if (!picked) return;
     if (!picked.length && !customs.length) return;
     const diff = await UI.menu('난이도 (1~5)', [{ label: '1 입문', value: 0, sub: '적 소극적' }, { label: '2 쉬움', value: 0.5 }, { label: '3 보통', value: 1 }, { label: '4 어려움', value: 1.5, sub: '적 수입↑' }, { label: '5 최고', value: 2, sub: '적 수입·공세↑' }], { cols: 5 });
-    if (diff === null) return;
+    if (diff == null) return;
     Game.newGame(sc.id, picked.map(p => p.id), { diff, customs });
     screens('main'); buildMain();
     { const G = Game.G; const h = G.humans[0]; const cap = Game.facCities(h)[0]; if (cap) MapView.centerOn(cap.id, 1.7); }
