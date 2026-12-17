@@ -339,7 +339,7 @@ const Battle = (() => {
       for (const u of B.units) { const ks = [...new Set([...(ABIL[u.o.n] || []), ...Game.sk(u.o)])]; if (ks.length) log('★ ' + u.o.n + ' 특기: ' + ks.map(k => k + '(' + (Game.SKILL_D[k] || ABIL_D[k]) + ')').join(', ')); }
       for (const sd of [0, 1]) if (B.titleB[sd]) log(Game.fname(B.f[sd]) + ' 관직(' + Game.TITLES[Game.G.emperorTitle[B.f[sd]]] + ') 위세: 공격 +' + Math.round(B.titleB[sd] * 100) + '%');
       Audio8.play(B.units.some(u => isTribe(u.o)) ? 'nanman' : naval ? 'naval' : (Math.random() < .5 ? 'siege' : 'battle'));
-      setTimeout(async () => { if (B && !localStorage.getItem('sam3pwa_bhint') && [0, 1].some(sd => B.human[sd] && !B.auto[sd])) { localStorage.setItem('sam3pwa_bhint', '1'); await UI.msg('【첫 전투 안내 1/3】 아군 부대를 탭하면 이동할 수 있는 칸이 파랗게 표시됩니다. 파란 칸을 탭해 이동하세요.', { noHist: true }); await UI.msg('【첫 전투 안내 2/3】 이동 후 오른쪽 행동 버튼(공격·화계·계략·일기토·고무…)을 고릅니다. 버튼을 길게 누르면 설명이 나옵니다.', { noHist: true }); await UI.msg('【첫 전투 안내 3/3】 적 총대장을 패주시키거나 적을 전멸시키면 승리합니다. 공격측은 본성 칸을 점령해도 이기며, 30일이 지나거나 군량이 떨어지면 집니다. 행동을 마치면 [턴 종료 ▶]를 누르세요.', { noHist: true }); } if (B) phase(); }, 300);
+      setTimeout(async () => { if (B && !localStorage.getItem('sam3pwa_bhint') && [0, 1].some(sd => B.human[sd] && !B.auto[sd])) { localStorage.setItem('sam3pwa_bhint', '1'); await UI.msg('【첫 전투 안내 1/3】 아군 부대를 탭하면 이동할 수 있는 칸이 파랗게 표시됩니다. 파란 칸을 탭하여 경로를 확인하고, 한 번 더 탭하거나 이동 버튼으로 이동하세요. 설정에서 즉시 이동도 선택할 수 있습니다.', { noHist: true }); await UI.msg('【첫 전투 안내 2/3】 이동 후 오른쪽 행동 버튼(공격·화계·계략·일기토·고무…)을 고릅니다. 버튼을 길게 누르면 설명이 나옵니다.', { noHist: true }); await UI.msg('【첫 전투 안내 3/3】 적 총대장을 패주시키거나 적을 전멸시키면 승리합니다. 공격측은 본성 칸을 점령해도 이기며, 30일이 지나거나 군량이 떨어지면 집니다. 행동을 마치면 [턴 종료 ▶]를 누르세요.', { noHist: true }); } if (B) phase(); }, 300);
     });
   }
   const unitAt = (x, y) => B.units.find(u => u.alive && u.x === x && u.y === y);
@@ -554,6 +554,7 @@ const Battle = (() => {
       if (nW) { const tx = ship ? '■ 청록 대하 +12%  ■ 호박 연안 −7%  (뭍 −25%)' : '■ 적색 물 위 −30%'; g.font = 'bold ' + Math.max(9, Math.round(s * .5)) + 'px Galmuri11, monospace'; g.textBaseline = 'bottom'; g.textAlign = 'left'; const px = 6, py = view.vh - 6, w = g.measureText(tx).width + 8; g.fillStyle = 'rgba(8,16,24,.8)'; g.fillRect(px - 2, py - Math.round(s * .5) - 4, w, Math.round(s * .5) + 6); g.fillStyle = ship ? '#9ef' : '#f98'; g.fillText(tx, px + 2, py); }
     }
     if (B.reach) for (const k of B.reach.keys()) { const [x, y] = k.split(',').map(Number); const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = 'rgba(80,160,255,.38)'; g.fill(); }
+    const planned=B.plan;if(RoutePreview.valid(planned,B.sel,B.reach)&&B.mode!=='target'&&isHumanTurn()){const pts=RoutePreview.path(B.reach.prev,B.sel.x+','+B.sel.y,planned.key).map(([x,y])=>hc(x,y));if(pts.length>1){g.save();g.lineCap='round';g.lineJoin='round';for(const [w,c] of [[Math.max(5,s*.27),'#24392e'],[Math.max(2,s*.14),'#f5d78d']]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();}const [x,y]=pts[pts.length-1];hexPath(x,y,s*.89);g.strokeStyle='#fff0aa';g.lineWidth=3;g.stroke();g.restore();}}
     if (B.targets) for (const [x, y] of B.targets) { const [cx, cy] = hc(x, y); hexPath(cx, cy, s * .92); g.fillStyle = (fr & 1) ? 'rgba(255,60,40,.5)' : 'rgba(255,200,40,.45)'; g.fill(); }
     // 불
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (B.fire[y][x] > 0) { const [cx, cy] = hc(x, y); const art=UXArt.image('fx-fire'); const size=s*(1.45+.1*((fr+x+y)%3));g.drawImage(art||tiles['fire'+((fr+x+y)%3)],cx-size/2,cy-size*.65,size,size); }
@@ -650,6 +651,7 @@ const Battle = (() => {
       box.append(el('div', { class: 'row' }, el('img', { class: 'px', src: Game.portrait(u.o), style: { width: '3em', height: '3.6em', border: '.1em solid #000' } }), el('div', { class: 'col', style: { gap: '.1em' } }, el('b', { style: { color: 'var(--gold)' } }, u.o.n + (u.lead ? ' [대장]' : '')), el('span', {}, Game.fname(B.f[u.side]) + ' · ' + TYPE[u.type].n), el('span', {}, '병사 ' + fmt(u.sol) + ' 훈련 ' + u.o.tr))),
         el('div', { style: { fontSize: '.88em', marginTop: '.2em' } }, '무' + S(u.o, 'w') + ' 지' + S(u.o, 'i') + ' 육' + S(u.o, 'l') + ' 수' + S(u.o, 'v') + ' · ' + tt.n + (tt.def !== 1 && tt.def < 50 ? ' 방어×' + tt.def : '') + (engTer(u) ? ' · ' + engTer(u)[1] : '') + (u.conf ? ' · 혼란' : '') + (u.acted ? ' · 행동완료' : '')));
     } else box.append(el('div', { style: { fontSize: '.9em', color: '#bcd' } }, B.setup.watch ? '관전 중: ' + Game.fname(B.f[0]) + ' 대 ' + Game.fname(B.f[1]) : isHumanTurn() ? '아군 부대를 탭하여 선택하십시오.\n이동 → 행동 순서로 명령합니다.' : '적군이 행동 중입니다...'));
+    const planned=B.plan;if(RoutePreview.valid(planned,u,B.reach)&&isHumanTurn()&&B.mode!=='target'){box.append(el('div',{class:'moveplan'},el('span',{},TER[B.map[planned.y][planned.x]].n+' · 이동 비용 '+B.reach.get(planned.key)),el('div',{class:'moveplanbuttons'},UI.btn([el('img',{src:UXArt.url('tactical-confirm'),alt:''}),'이동'],()=>commitMove(planned),'gold'),UI.btn([el('img',{src:UXArt.url('tactical-cancel'),alt:''}),'취소'],()=>{B.plan=null;dirty=true;renderSide()}))));}
     const inspect = B.inspect;
     if (u && u.side === B.side && isHumanTurn() && !u.acted && inspect && inspect.alive && inspect.side !== u.side && !(inspect.hid && B.human[1-inspect.side] && !B.human[inspect.side])) { const q=estAtk(u,inspect), sk=estSkill(u,inspect); box.append(el('div',{class:'combatpreview'},el('b',{},inspect.o.n+' · 예상 피해'),el('div',{},'적 −'+fmt(q.lo)+'~'+fmt(q.hi)),el('div',{},q.ranged?'반격 없음':'아군 −'+fmt(q.clo)+'~'+fmt(q.chi)),el('div',{},q.d>q.reach?'사거리 밖 · 접근 가정':('화계 '+(sk.fire.ok?pct(sk.fire.p):'불가')+' · '+(sk.trickOk?sk.trick.map(t=>t.n+' '+pct(t.p)).join(' / '):'계략 불가'))))); }
     side.append(box);
@@ -719,7 +721,7 @@ const Battle = (() => {
   function reachable(u) {
     const ci = TYPE[u.type].ci;
     const mp = TYPE[u.type].mp + (ab(u, '기마') ? 1 : 0) + Math.floor(u.o.tr / 40) + (u.o.item >= 0 && ITEMS[u.o.item].mv ? ITEMS[u.o.item].mv : 0) + (wxf().mv || 0) + (ci === 1 ? (wxf().cavmv || 0) : 0);
-    const best = new Map([[u.x + ',' + u.y, 0]]); const q = [[u.x, u.y, 0]];
+    const best = new Map([[u.x + ',' + u.y, 0]]),prev=new Map(); best.prev=prev; const q = [[u.x, u.y, 0]];
     while (q.length) {
       q.sort((a, b) => a[2] - b[2]); const [x, y, c] = q.shift();
       if (c > 0 && enemyAdj(u, x, y)) continue; // ZOC
@@ -732,14 +734,15 @@ const Battle = (() => {
         const oc = unitAt(a, b); if (oc && oc.side !== u.side) continue;
         const nc = c + cost; if (nc > mp) continue;
         const k = a + ',' + b; if (best.has(k) && best.get(k) <= nc) continue;
-        best.set(k, nc); q.push([a, b, nc]);
+        best.set(k, nc); prev.set(k,x+','+y); q.push([a, b, nc]);
       }
     }
     for (const k of [...best.keys()]) { const [a, b] = k.split(',').map(Number); const oc = unitAt(a, b); if (oc && oc !== u) best.delete(k); }
     return best;
   }
+  function commitMove(p){if(!isHumanTurn()||B.mode==='target'||!RoutePreview.valid(p,B.sel,B.reach))return;const s=B.sel;if(unitAt(p.x,p.y)){B.plan=null;renderSide();dirty=true;return;}B.plan=null;B.undo={u:s,x:s.x,y:s.y};moveUnit(s,p.x,p.y);s.moved=true;B.reach=null;B.mode='act';Audio8.sfx('tap');renderSide();dirty=true;}
   function tapAt(sx, sy) {
-    if (!B || B.over || bpeeked) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
+    if (!B || B.over || B.ending || bpeeked) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
     if (B.setup.watch) return;
     else if (B.mode === 'target') {
       if (B.targets && B.targets.some(([a, b]) => a === x && b === y)) { const k = B.tkind; B.mode = 'idle'; B.targets = null; doAction(B.sel, k, x, y); } else Audio8.sfx('err');
@@ -747,17 +750,17 @@ const Battle = (() => {
     }
     if(u&&u.hid&&B.human[1-u.side]&&!B.human[u.side])return;
     if (!isHumanTurn()) { if (u) { B.sel = u; B.reach = null; renderSide(); dirty = true; } return; }
-    if (B.sel && B.sel.side === B.side && !B.sel.acted && u && u.side !== B.side) { B.inspect=u; renderSide(); dirty=true; Audio8.sfx('tap'); return; }
+    if (B.sel && B.sel.side === B.side && !B.sel.acted && u && u.side !== B.side) { B.inspect=u; B.plan=null; renderSide(); dirty=true; Audio8.sfx('tap'); return; }
     B.inspect=null;
     if (B.sel && B.sel.side === B.side && !B.sel.moved && B.reach && B.reach.has(x + ',' + y) && !u) {
-      const s = B.sel; if (x !== s.x || y !== s.y) { B.undo = { u: s, x: s.x, y: s.y }; moveUnit(s, x, y); } s.moved = true; B.reach = null; B.mode = 'act'; Audio8.sfx('tap'); renderSide(); dirty = true; return;
+      const key=x+','+y,p={unit:B.sel,reach:B.reach,key,x,y};if(Main.settings.moveconfirm===false||(RoutePreview.valid(B.plan,B.sel,B.reach)&&B.plan.key===key)){commitMove(p);return;}B.plan=p;Audio8.sfx('tap');renderSide();dirty=true;return;
     }
-    if (u) { Audio8.sfx('tap'); if (B.undo && B.undo.u !== u) B.undo = null; B.sel = u; B.reach = (u.side === B.side && !u.acted && !u.moved && !u.conf) ? reachable(u) : null; B.mode = u.side === B.side && !u.acted ? 'act' : 'idle'; renderSide(); dirty = true; }
+    B.plan=null; if (u) { Audio8.sfx('tap'); if (B.undo && B.undo.u !== u) B.undo = null; B.sel = u; B.reach = (u.side === B.side && !u.acted && !u.moved && !u.conf) ? reachable(u) : null; B.mode = u.side === B.side && !u.acted ? 'act' : 'idle'; renderSide(); dirty = true; }
     else { B.sel = null; B.reach = null; B.mode = 'idle'; renderSide(); dirty = true; }
   }
   function moveUnit(u, x, y) { if(!Main.settings.lowfx&&['cav','tiger'].includes(u.type))fxAdd('dust',u.x,u.y,x,y); B.anim.push({ u, fx: u.x, fy: u.y, t0: performance.now(), dur: 220 }); u.x = x; u.y = y; dirty = true;
-    for (const [a, b] of nb(x, y)) { const h = unitAt(a, b); if (h && h.hid && h.side !== u.side) { h.hid = false; const d = Math.min(u.sol, Math.round(dmg(h, u, false) * 1.2)); u.sol -= d; pop(u.x, u.y, '-' + d, '#ff4040'); log('복병이다! ' + h.o.n + ' 부대가 숲에서 기습했다! -' + d); Audio8.sfx('clash'); if (u.sol <= 0) defeat(u, h); } } if (u.side === 0 && B.map[y][x] === 'K') { setTimeout(() => checkEnd(), 300); } }
-  function undoMove() { const d = B.undo; if (!d) return; d.u.x = d.x; d.u.y = d.y; d.u.moved = false; B.undo = null; B.sel = d.u; B.reach = reachable(d.u); B.mode = 'act'; renderSide(); dirty = true; }
+    for (const [a, b] of nb(x, y)) { const h = unitAt(a, b); if (h && h.hid && h.side !== u.side) { h.hid = false; const d = Math.min(u.sol, Math.round(dmg(h, u, false) * 1.2)); u.sol -= d; pop(u.x, u.y, '-' + d, '#ff4040'); log('복병이다! ' + h.o.n + ' 부대가 숲에서 기습했다! -' + d); Audio8.sfx('clash'); B.undo=null; if (u.sol <= 0) defeat(u, h); } } if (u.side === 0 && B.map[y][x] === 'K') { setTimeout(() => checkEnd(), 300); } }
+  function undoMove() { const d = B.undo; if (!d||!d.u.alive||unitAt(d.x,d.y))return;B.plan=null; B.anim=B.anim.filter(a=>a.u!==d.u); d.u.x = d.x; d.u.y = d.y; d.u.moved = false; B.undo = null; B.sel = d.u; B.reach = reachable(d.u); B.mode = 'act'; renderSide(); dirty = true; }
   // ---------- 행동 ----------
   function targetsFor(u, k) {
     if (!u || !u.alive) return [];
@@ -1068,7 +1071,7 @@ const Battle = (() => {
     if (!B.over) endPhase();
   }
   async function endPhase() {
-    if (!B || B.over || B.ending) return; B.ending = true;
+    if (!B || B.over || B.ending) return; B.plan=null; B.ending = true;
     for (const u of B.units) if (u.side === B.side && u.conf) u.conf--;
     B.side = 1 - B.side;
     if (B.side === 0) { await nextDay(); }

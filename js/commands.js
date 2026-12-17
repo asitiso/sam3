@@ -28,7 +28,7 @@ const Cmd = (() => {
     wx = wx === true || (wx === 'auto' && ids.length <= 10); // 53차: 'auto'는 후보가 10곳 이하일 때만 예상 날씨 열을 붙인다(표가 너무 넓어지지 않게)
     MapView.setHighlight(ids);
     const rows = ids.map(id => C(id));
-    const r = await UI.table(title, [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'sol', label: '병사', v: c => Game.citySol(c.id), f: c => fmt(Game.citySol(c.id)) }, { k: 'def', label: '방어', v: c => c.def }, ...(extra || []), ...(wx ? wxCols() : [])], rows, wx ? { width: 'min(100%,64em)', text: Game.G.month + '월 예상 날씨 — 도시 위도·계절 반영, 실제 전투에서는 이 확률로 정해집니다' } : { width: 'min(100%,40em)' });
+    const r = await UI.table(title, [{ k: 'n', label: '도시', f: c => CITIES[c.id].n }, { k: 'f', label: '세력', f: c => Game.fname(c.f) }, { k: 'sol', label: '병사', v: c => Game.known(Game.viewF(),c.id)?Game.citySol(c.id):-1, f: c => Game.known(Game.viewF(),c.id)?fmt(Game.citySol(c.id)):Game.near(Game.viewF(),c.id)?Game.approxN(Math.round(Game.citySol(c.id)/5000)*5000):'?' }, { k: 'def', label: '방어', v: c => Game.known(Game.viewF(),c.id)?c.def:-1,f:c=>Game.known(Game.viewF(),c.id)?c.def:'?' }, ...(extra || []), ...(wx ? wxCols() : [])], rows, wx ? { width: 'min(100%,64em)', text: Game.G.month + '월 예상 날씨 — 도시 위도·계절 반영, 실제 전투에서는 이 확률로 정해집니다' } : { width: 'min(100%,40em)' });
     MapView.setHighlight([]);
     return r ? r[0].id : null;
   }
@@ -59,7 +59,7 @@ const Cmd = (() => {
       fields.append(field('군량',c.rice,rice,100,v=>rice=v,[['10일',daily*10],['20일',daily*20],['30일',daily*30]]),field('금',c.gold,gold,10,v=>gold=v,[['0',0],['500',500],['최대',c.gold]]));
       function drawWeapons(){weapons.replaceChildren();for(const k of ks.filter(k=>E[k]>0&&offs.length>1)){const cap=Math.min(E[k],offs.length-1-ks.filter(q=>q!==k).reduce((n,q)=>n+(wp[q]||0),0));weapons.append(el('div',{class:'marchweapon'},el('img',{src:UXArt.url('unit-'+k+'-0'),alt:''}),el('span',{},War.WPN[k].n+' '+(wp[k]||0)+'/'+E[k]),UI.btn('−',()=>{wp[k]=Math.max(0,(wp[k]||0)-1);drawWeapons()}),UI.btn('+',()=>{wp[k]=Math.min(cap,(wp[k]||0)+1);drawWeapons()})));}if(!weapons.childNodes.length)weapons.append(el('span',{},'편성 가능 병기 없음'));}
       body.append(summary,el('div',{class:'marchcompare'},cmpText(offs,t,f,null).replace(/\n\n이대로 출진하시겠습니까\?$/,'')),el('b',{},'총대장 선택'),off,fields,el('b',{},'병기 편성 · 총대장 제외 1인 1기'),weapons,hint);
-      const h=UI.custom(body,{title:'출진 준비',style:{width:'min(100%,58em)'}});h.cancel=()=>finish(null);
+      body.prepend(el('img',{class:'tbanner uxscene marchscene',src:UXArt.url('scene-barracks'),alt:''}));const h=UI.custom(body,{title:'출진 준비',style:{width:'min(100%,58em)'}});h.cancel=()=>finish(null);
       h.box.append(el('div',{class:'mbtns'},UI.btn('취소',()=>finish(null),'red'),UI.btn('출진 확인',()=>finish({rice,gold,lead,wp}), 'gold')));
       drawOff();drawWeapons();update();
     });
