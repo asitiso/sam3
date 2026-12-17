@@ -20,7 +20,7 @@ const MapView = (() => {
   const LAKES = [[112.8, 29.3, 0.55, 0.35], [116.2, 29.1, 0.4, 0.5], [120.2, 31.2, 0.45, 0.35]];
   const MOUNT = [[113.6, 37.5, 1.1, 2.2], [108.5, 33.8, 2.6, 0.5], [108, 32.2, 2.2, 0.55], [113, 25.4, 3, 0.6], [101, 31, 2.2, 4], [100, 35, 1.6, 2], [103.8, 27.5, 1.6, 1.2], [110.4, 30.1, 0.9, 0.9], [118.5, 27.5, 1.6, 1.2], [116, 37.8, 0.2, 0.2], [106.5, 36, 0.8, 1.2], [111.5, 37.8, 0.6, 1.4], [110, 26.4, 1, 1], [107.4, 26.8, 1.6, 1.2], [116.8, 30.8, 0.6, 0.4]];
   const WALL = [[99.6, 39.8], [102.0, 38.6], [104.2, 37.6], [106.4, 38.4], [107.6, 39.4], [109.5, 39.2], [111.0, 40.0], [112.6, 40.4], [114.2, 40.8], [115.8, 40.6], [117.2, 40.4], [118.6, 40.1], [119.6, 39.9]];
-  let base=null,baseSeason=null,over=null,overKey='',prov=null,land=null,cv,ctx,wrap;
+  let base=null,baseSeason=null,over=null,overKey='',prov=null,land=null,cv,ctx,wrap,mapObserver=null,mapRAF=0;
   const cam = { x: MW / 2, y: MH / 2, z: 1 };
   let onPeek = null, onPeekEnd = null, peeked = false, swallow = false; // 59차: 길게 눌러 도시 미리보기(손을 떼면 닫힘)
   let mode='faction',labelHits=[],atlasLayer=null,atlasSeason=null;const atlasNames=['spring','summer','autumn','winter'].flatMap(s=>['mountain','forest'].flatMap(k=>[0,1,2].map(v=>'atlas-'+k+'-'+s+'-'+v))); let onTap = null, highlight = new Set(), selected = -1, dirty = true, marks = [];
@@ -116,7 +116,7 @@ const MapView = (() => {
     g.putImageData(img,0,0);over=c;overKey=Game.G?TouchMath.ownerKey(Game.G.cities):'';dirty=true;
   }
   function attach(wrapper) {
-    wrap = wrapper; cv = el('canvas', { class: 'px' }); ctx = cv.getContext('2d'); wrap.prepend(cv);
+    if(mapObserver)mapObserver.disconnect();if(mapRAF)cancelAnimationFrame(mapRAF);window.removeEventListener('resize',resize);wrap = wrapper; cv = el('canvas', { class: 'px' }); ctx = cv.getContext('2d'); wrap.prepend(cv);
     const ptrs = new Map(); let start = null, moved = false, pinch0 = null;
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 1) { start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)), z: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; moved = true; } });
     cv.addEventListener('pointermove', e => {
@@ -136,7 +136,7 @@ const MapView = (() => {
     }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch0=null;moved=true;const a=ptrs.values().next().value;start=a?{x:a.x,y:a.y,cx:cam.x,cy:cam.y}:null;});
     cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(cam.z * (e.deltaY < 0 ? 1.15 : 0.87), e.clientX, e.clientY); }, { passive: false });
-    new ResizeObserver(()=>resize()).observe(wrap);window.addEventListener('resize',resize);
+    mapObserver=new ResizeObserver(()=>resize());mapObserver.observe(wrap);window.addEventListener('resize',resize);
     UXArt.preload([...([0,1,2,3].map(i=>'castle-'+i)),...atlasNames,'atlas-pass','atlas-port','atlas-compass','map-front'],()=>{atlasLayer=null;dirty=true});
     resize(); loop();
   }
@@ -201,7 +201,7 @@ const MapView = (() => {
   }
   let t0 = 0, wxLast = 0;
   function loop(t = 0) {
-    requestAnimationFrame(loop);
+    mapRAF=requestAnimationFrame(loop);
     if(document.hidden||!cv||!cv.isConnected||cv.offsetParent===null)return;
     const blink = Math.floor(t / 400) % 2; if (blink !== t0) { t0 = blink; if (highlight.size || selected >= 0 || marks.length) dirty = true; }
     if (flies.length) dirty = true;

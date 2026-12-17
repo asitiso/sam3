@@ -265,8 +265,27 @@ const Cmd = (() => {
     const got = Math.min(12 - E[t], n + (inv && n >= 3 ? 1 : 0)); c.gold -= n * unit; E[t] += got; done(o); Audio8.sfx('coin');
     await msg(W[t].n + ' ' + got + '기를 완성했습니다. (보유 ' + E[t] + '기)', o);
   }
+  const DOM_LABEL={land:'개간',flood:'치수',comm:'상업 투자',give:'시혜',def:'축성',tax:'세율',eng:'병기 제작'};
+  function domesticPanel(cid,initial){
+    return new Promise(resolve=>{
+      const c=C(cid),fid=c.f;let k=initial||'land',amt=0,chosen=null,closed=false;const body=el('div',{class:'dompanel content'}),menu=el('div',{class:'domtabs'}),status=el('div',{class:'domstatus'}),inputs=el('div',{class:'dominputs'}),off=el('div',{class:'domofficers'}),hint=el('div',{class:'domhint'}),foot=el('div',{class:'domfoot'});let input,slider,exec;
+      const res=()=>k==='give'?c.rice:c.gold,raw=o=>preview(k,c,o,amt),gain=o=>DomesticPlan.effect(k,c,raw(o)),list=()=>DomesticPlan.rank(avail(cid),gain);
+      const finish=v=>{if(closed)return;closed=true;h.close();resolve(v)};
+      function drawStatus(){const a=DomesticPlan.key(k);status.replaceChildren(el('b',{},DOM_LABEL[k]+' · '+CITIES[cid].n),el('span',{},'현재 '+c[a]+' / '+DomesticPlan.cap(k)+' · '+(k==='give'?'쌀 ':'금 ')+fmt(res())+' · 미행동 '+avail(cid).length+'명'));hint.textContent=chosen?chosen.n+' · 예상 +'+gain(chosen)+' ('+c[a]+' → '+(c[a]+gain(chosen))+') · 남는 '+(k==='give'?'쌀 ':'금 ')+fmt(res()-amt):'행동할 무장이 없습니다.';exec.disabled=!DomesticPlan.valid(k,c,chosen,amt,cid,fid,Game.G.cur===cid&&Main.turnActive)||!chosen||gain(chosen)<=0;}
+      function drawOff(){const ranked=list();if(!ranked.includes(chosen))chosen=ranked[0]||null;off.replaceChildren(...ranked.map((o,i)=>UI.btn([UI.portraitImg(o),el('div',{},el('b',{},o.n+(i===0?' · 추천':'')),el('small',{},'지력 '+S(o,'i')+' · 매력 '+S(o,'c')),el('strong',{},'+'+gain(o)))],()=>{chosen=o;drawOff();drawStatus()},o===chosen?'sel':'')));drawStatus();}
+      function apply(x){amt=DomesticPlan.amount(x,res());input.value=amt;slider.value=amt;drawOff();}
+      function drawInputs(){input=el('input',{type:'text',inputmode:'numeric',value:amt,'aria-label':'투입량'});slider=el('input',{type:'range',min:Math.min(10,res()),max:res(),step:1,value:amt});input.addEventListener('change',()=>apply(input.value));slider.addEventListener('input',()=>apply(slider.value));const defaults=k==='give'?[100,500,1000,2000]:[50,100,200,500];inputs.replaceChildren(el('label',{},k==='give'?'나눠줄 쌀':'투입할 금',input),slider,el('div',{class:'dompresets'},...defaults.map(v=>UI.btn(fmt(v),()=>apply(v))),UI.btn('최대',()=>apply(res()))));}
+      function switchTo(v){k=v;amt=DomesticPlan.amount(v==='give'?1000:200,res());chosen=null;menu.replaceChildren(...Object.keys(DOM_LABEL).map(a=>UI.btn([el('img',{src:UXArt.url('domestic-'+a),alt:''}),DOM_LABEL[a]],()=>a==='tax'||a==='eng'?finish({other:a}):switchTo(a),a===k?'sel':'')));drawInputs();drawOff();}
+      body.append(menu,status,inputs,el('b',{},'담당 무장 · 예상 효과순'),off,hint);
+      const h=UI.custom(body,{title:'내정 지휘',style:{width:'min(100%,60em)'}});h.cancel=()=>finish(null);
+      exec=UI.btn('실행',()=>{if(input.value!==String(amt))apply(input.value);if(DomesticPlan.valid(k,c,chosen,amt,cid,fid,Game.G.cur===cid&&Main.turnActive)&&gain(chosen)>0)finish({k,o:chosen,amt});},'gold');
+      foot.append(UI.btn('닫기',h.cancel),exec);h.box.append(foot);switchTo(k);
+    });
+  }
+  function applyDomestic(cid,v,o,amt){const c=C(cid),isGive=v==='give';const d=DomesticPlan.effect(v,c,preview(v,c,o,amt));if(d<=0)return 0;if(isGive){if(c.loy<90&&(c.fameGive||-9)<=Game.G.turnCount-3){c.fameGive=Game.G.turnCount;Game.addFame(c.f,1,'시혜(인정): '+CITIES[cid].n);}c.rice-=amt;c.loy+=d;}else{c.gold-=amt;c[v]+=d;}done(o);Audio8.sfx('ok');return d;}
   async function domestic(cid, pre) {
-    const c = C(cid);
+    const c=C(cid);
+    if(!Main.settings.classicUI&&(!pre||['land','flood','comm','give','def'].includes(pre))){let next=pre;while(Game.G.cur===cid&&Main.turnActive&&c.f===Game.viewF()&&!c.deleg){const plan=await domesticPanel(cid,next);if(!plan)return;if(plan.other){await domestic(cid,plan.other);return;}if(!DomesticPlan.valid(plan.k,c,plan.o,plan.amt,cid,c.f,Game.G.cur===cid&&Main.turnActive)){UI.toast('내정 조건이 변경되었습니다');return;}const d=applyDomestic(cid,plan.k,plan.o,plan.amt);if(!d)return;UI.toast(plan.o.n+' · '+DOM_LABEL[plan.k]+' +'+d);next=plan.k;if(!avail(cid).length)return;Main.refresh(cid);}return;}
     const v = pre || await UI.menu('내정', [
       { label: '개간', value: 'land', sub: '토지 ' + c.land }, { label: '치수', value: 'flood', sub: '치수 ' + c.flood }, { label: '상업 투자', value: 'comm', sub: '상업 ' + c.comm },
       { label: '시혜', value: 'give', sub: '민충 ' + c.loy }, { label: '축성', value: 'def', sub: '방어 ' + c.def }, { label: '세율', value: 'tax', sub: ['낮음', '보통', '높음'][c.tax ?? 1] }, { label: '병기 제작', value: 'eng', sub: '투석기·연노·충차' }], { cols: 3 });
@@ -281,10 +300,7 @@ const Cmd = (() => {
     const res = isGive ? c.rice : c.gold;
     if (res < 10) { await msg(isGive ? '쌀이 부족합니다.' : '금이 부족합니다.'); return; }
     const amt = await UI.number(isGive ? '백성에게 나눌 쌀' : '투입할 금', { min: 10, max: res, value: Math.min(res, isGive ? 1000 : 200), step: 10, extra: x => '예상 효과 +' + preview(v, c, o, x) });
-    if (amt === null) return;
-    const d = preview(v, c, o, amt);
-    if (isGive) { if (c.loy < 90 && (c.fameGive || -9) <= Game.G.turnCount - 3) { c.fameGive = Game.G.turnCount; Game.addFame(c.f, 1, '시혜(인정): ' + CITIES[cid].n); } c.rice -= amt; c.loy = Math.min(100, c.loy + d); } else { c.gold -= amt; c[v] = Math.min(v === 'flood' ? 100 : 999, c[v] + d); }
-    done(o); Audio8.sfx('ok');
+    if(amt===null)return;const d=applyDomestic(cid,v,o,amt);if(!d){UI.toast('이미 최대 수치입니다');return;}
     await msg({ land: '토지가', flood: '치수가', comm: '상업이', give: '민충이', def: '방어가' }[v] + ' ' + d + ' 올랐습니다.', o);
   }
   function preview(v, c, o, x) { // 특기 보정(발명 +15%, 상업/농정/축성 전문)

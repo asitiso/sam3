@@ -195,7 +195,7 @@ const UI = (() => {
             if (ghost(e)) return;
             if (dis) { Audio8.sfx('err'); if (typeof dis === 'string') toast(dis); return; }
             Audio8.sfx('tap');
-            if (opts.multi) { if (sel.has(r)) sel.delete(r); else if (!opts.max || sel.size < opts.max) sel.add(r); else toast('최대 ' + opts.max + '명까지 선택할 수 있습니다'); render(); }
+            if (opts.multi) { if (sel.has(r)) sel.delete(r); else if (opts.max==null || sel.size < opts.max) sel.add(r); else toast('최대 ' + opts.max + '명까지 선택할 수 있습니다'); render(); }
             else if (opts.view) { Promise.resolve(opts.view(r)).then(v => { if (v === 'close') { h.close(); res([]); } }); }
             else { h.close(); res([r]); }
           };
@@ -211,7 +211,7 @@ const UI = (() => {
       drawT(); drawF();
       const bs = el('div', { class: 'mbtns' });
       if(opts.multi&&opts.officerCards)bs.append(btn('선택 해제',()=>{sel.clear();render()}));
-       if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.filters && !opts.filters[filt].fn(r)) continue; if (q && !q.split(/\s+/).every(w => (opts.search === true ? cols.map(c => String(val(r,c))).join(' ') : opts.search(r)).toLowerCase().includes(w))) continue; if (opts.max && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
+       if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.filters && !opts.filters[filt].fn(r)) continue; if (q && !q.split(/\s+/).every(w => (opts.search === true ? cols.map(c => String(val(r,c))).join(' ') : opts.search(r)).toLowerCase().includes(w))) continue; if (opts.max!=null && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
       if (!opts.view) bs.append(btn(opts.cancelLabel || '취소', () => { h.close(); res(null); }, 'red')); // 보기 전용 표는 닫기 버튼 하나만
       if (opts.multi || opts.view) bs.append(btn(opts.okLabel || (opts.view && !opts.multi ? '닫기' : '결정'), () => { if (opts.view) { h.close(); res([]); return; } if (sel.size < ((opts.min ?? 1))) { Audio8.sfx('err'); toast('선택해 주십시오'); return; } h.close(); Audio8.sfx('ok'); res([...sel]); }, 'gold'));
       h.box.append(bs); h.cancel = () => { h.close(); res(opts.view ? [] : null); };

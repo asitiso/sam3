@@ -145,7 +145,7 @@ const Main = (() => {
     }
     // 군주 선택 (1~8명, 핫시트)
     const rows = sc.rulers.map(rid => { const cs = sc.cities.filter(c => c.o === rid); return { id: rid, n: OFFICERS[rid].n, cities: cs.length, gold: cs.reduce((s, c) => s + c.gold, 0), offs: sc.offs.filter(o => o[2] === rid).length, sol: sc.offs.filter(o => o[2] === rid).reduce((s, o) => s + o[4], 0), cap: CITIES[cs[0] ? cs[0].c : 0].n }; });
-    const picked = await UI.table(customs.length ? '함께 플레이할 역사 군주 (선택 안 해도 됨)' : '플레이할 군주 선택 (1~8명 · 여러 명 선택 시 번갈아 플레이)', [{ k: 'n', label: '군주' }, { k: 'cap', label: '본거지' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', f: r => fmt(r.sol) }, { k: 'gold', label: '금' }], rows, { multi: true, max: 8 - customs.length, noAll:true,officerCards:true,search:r=>r.n+' '+r.cap,sortKey:'cities',okLabel:'결정',min:customs.length?0:1 });
+    const picked = customs.length>=8?[]:await UI.table(customs.length ? '함께 플레이할 역사 군주 (선택 안 해도 됨)' : '플레이할 군주 선택 (1~8명 · 여러 명 선택 시 번갈아 플레이)', [{ k: 'n', label: '군주' }, { k: 'cap', label: '본거지' }, { k: 'cities', label: '도시' }, { k: 'offs', label: '무장' }, { k: 'sol', label: '병력', f: r => fmt(r.sol) }, { k: 'gold', label: '금' }], rows, { multi: true, max: 8 - customs.length, noAll:true,officerCards:true,search:r=>r.n+' '+r.cap,sortKey:'cities',okLabel:'결정',min:customs.length?0:1 });
     if (!picked) return;
     if (!picked.length && !customs.length) return;
     const diff = await UI.menu('난이도 (1~5)', [{ label: '1 입문', value: 0, sub: '적 소극적' }, { label: '2 쉬움', value: 0.5 }, { label: '3 보통', value: 1 }, { label: '4 어려움', value: 1.5, sub: '적 수입↑' }, { label: '5 최고', value: 2, sub: '적 수입·공세↑' }], { cols: 5 });
