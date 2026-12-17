@@ -428,6 +428,7 @@ const Battle = (() => {
     input(mapw);
     new ResizeObserver(() => resize(mapw)).observe(mapw); resize(mapw);
     buildTiles(); terrainLayer=null; terrainKey=''; UXArt.preload(["unit-inf-0","unit-inf-1","unit-cav-0","unit-cav-1","unit-xbow-0","unit-xbow-1","unit-sxbow-0","unit-sxbow-1","unit-beast-0","unit-beast-1","unit-rattan-0","unit-rattan-1","unit-tiger-0","unit-tiger-1","unit-cata-0","unit-cata-1","unit-cbow-0","unit-cbow-1","unit-ram-0","unit-ram-1","unit-mong-0","unit-mong-1","unit-nusun-0","unit-nusun-1","unit-boat-0","unit-boat-1","unit-flag-0","unit-flag-1"],()=>{dirty=true});
+    UXArt.preload(["sprite-inf-0-0","sprite-inf-0-1","sprite-inf-0-2","sprite-inf-0-3","sprite-inf-1-0","sprite-inf-1-1","sprite-inf-1-2","sprite-inf-1-3","sprite-cav-0-0","sprite-cav-0-1","sprite-cav-0-2","sprite-cav-0-3","sprite-cav-1-0","sprite-cav-1-1","sprite-cav-1-2","sprite-cav-1-3","sprite-xbow-0-0","sprite-xbow-0-1","sprite-xbow-0-2","sprite-xbow-0-3","sprite-xbow-1-0","sprite-xbow-1-1","sprite-xbow-1-2","sprite-xbow-1-3","sprite-sxbow-0-0","sprite-sxbow-0-1","sprite-sxbow-0-2","sprite-sxbow-0-3","sprite-sxbow-1-0","sprite-sxbow-1-1","sprite-sxbow-1-2","sprite-sxbow-1-3","sprite-rattan-0-0","sprite-rattan-0-1","sprite-rattan-0-2","sprite-rattan-0-3","sprite-rattan-1-0","sprite-rattan-1-1","sprite-rattan-1-2","sprite-rattan-1-3","sprite-tiger-0-0","sprite-tiger-0-1","sprite-tiger-0-2","sprite-tiger-0-3","sprite-tiger-1-0","sprite-tiger-1-1","sprite-tiger-1-2","sprite-tiger-1-3","sprite-beast-0-0","sprite-beast-0-1","sprite-beast-0-2","sprite-beast-0-3","sprite-beast-1-0","sprite-beast-1-1","sprite-beast-1-2","sprite-beast-1-3"],()=>{dirty=true});
     UXArt.preload(Object.keys(TER).map(t=>terrainName(t)),()=>{terrainKey='';dirty=true});
     UXArt.preload(['attack','fire','arrow','dust','rally','gate'].map(k=>'fx-'+k),()=>{dirty=true}); renderSide(); loop();
   }
@@ -570,11 +571,11 @@ const Battle = (() => {
       if (B.sel === u) { hexPath(cx, cy, s * .95); g.strokeStyle = (fr & 1) ? '#fff' : '#ffe040'; g.lineWidth = 2.5; g.stroke(); }
       const us = s * 1.25;
       if (!u.acted && !an) cy += ((fr + u.x + u.y) & 1) ? 0 : -Math.max(1, s * .05); // 대기 모션
-      if (B.map[u.y][u.x] === 'W') g.drawImage(tiles['u_boat' + u.side], cx - us * .65, cy - us * .55 + s * .1, us * 1.3, us * 1.15);
-      if (u.side === 0 && u.type === 'inf' && nb(u.x, u.y).some(([a, b]) => B.map[b][a] === 'D')) g.drawImage(tiles['u_ram0'], cx - us * .9, cy - us * .1, us * .8, us * .8);
-      if (u.lead) g.drawImage(tiles['u_flag' + u.side], cx - us * .75, cy - us * .8, us * .6, us * .6);
+      if (B.map[u.y][u.x] === 'W') g.drawImage(UXArt.image('unit-boat-'+u.side)||tiles['u_boat' + u.side], cx - us * .65, cy - us * .55 + s * .1, us * 1.3, us * 1.15);
+      if (u.side === 0 && u.type === 'inf' && nb(u.x, u.y).some(([a, b]) => B.map[b][a] === 'D')) g.drawImage(UXArt.image('unit-ram-0')||tiles['u_ram0'], cx - us * .9, cy - us * .1, us * .8, us * .8);
+      if (u.lead) g.drawImage(UXArt.image('unit-flag-'+u.side)||tiles['u_flag' + u.side], cx - us * .75, cy - us * .8, us * .6, us * .6);
       g.globalAlpha = (u.acted && u.side === B.side) ? 0.55 : 1;
-      const art=UXArt.image('unit-'+u.type+'-'+u.side); if(art){const d=s*1.5;const ratio=u.sol/Math.max(1,u.sol0), infantry=['inf','cav','xbow','sxbow','rattan','tiger','beast'].includes(u.type); if(infantry&&ratio>.66&&s>=15){g.globalAlpha*=.72;g.drawImage(art,cx-d*.65,cy-d*.78,d*.73,d*.73);g.globalAlpha=(u.acted&&u.side===B.side)?.55:1;}g.drawImage(art,cx-d/2,cy-d*.64,d,d);}else g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
+      const detailed=['inf','cav','xbow','sxbow','rattan','tiger','beast'].includes(u.type);const attacking=(B.fxs||[]).some(f=>['slash','volley','gate'].includes(f.kind)&&f.x===u.x&&f.y===u.y&&performance.now()-f.t0<300);const frame=Main.settings.lowfx?0:attacking?3:an?1+Math.floor((performance.now()-an.t0)/70)%2:0;const art=(detailed?UXArt.image('sprite-'+u.type+'-'+u.side+'-'+frame):null)||UXArt.image('unit-'+u.type+'-'+u.side); if(art){const d=s*1.5;const ratio=u.sol/Math.max(1,u.sol0), infantry=['inf','cav','xbow','sxbow','rattan','tiger','beast'].includes(u.type); if(infantry&&ratio>.66&&s>=15){g.globalAlpha*=.72;g.drawImage(art,cx-d*.65,cy-d*.78,d*.73,d*.73);g.globalAlpha=(u.acted&&u.side===B.side)?.55:1;}g.drawImage(art,cx-d/2,cy-d*.64,d,d);}else g.drawImage(tiles['u_' + (u.type === 'sxbow' ? 'xbow' : u.type) + u.side], cx - us / 2 - s * .15, cy - us / 2 - s * .2, us, us);
       // 깃발
       g.fillStyle = '#000'; g.fillRect(cx + s * .35, cy - s * .85, 2, s * .9); g.fillStyle = col; g.fillRect(cx + s * .35 + 2, cy - s * .85, s * .42, s * .3); if (u.lead) { g.fillStyle = '#ffe040'; g.fillRect(cx + s * .35 + 2, cy - s * .55, s * .42, 2); }
       g.globalAlpha = 1;
@@ -744,11 +745,11 @@ const Battle = (() => {
       if (B.targets && B.targets.some(([a, b]) => a === x && b === y)) { const k = B.tkind; B.mode = 'idle'; B.targets = null; doAction(B.sel, k, x, y); } else Audio8.sfx('err');
       return;
     }
+    if(u&&u.hid&&B.human[1-u.side]&&!B.human[u.side])return;
     if (!isHumanTurn()) { if (u) { B.sel = u; B.reach = null; renderSide(); dirty = true; } return; }
-    if (u && u.hid && B.human[1-u.side] && !B.human[u.side]) return;
     if (B.sel && B.sel.side === B.side && !B.sel.acted && u && u.side !== B.side) { B.inspect=u; renderSide(); dirty=true; Audio8.sfx('tap'); return; }
     B.inspect=null;
-    if (B.sel && B.sel.side === B.side && !B.sel.moved && B.reach && B.reach.has(x + ',' + y) && !(u && u !== B.sel)) {
+    if (B.sel && B.sel.side === B.side && !B.sel.moved && B.reach && B.reach.has(x + ',' + y) && !u) {
       const s = B.sel; if (x !== s.x || y !== s.y) { B.undo = { u: s, x: s.x, y: s.y }; moveUnit(s, x, y); } s.moved = true; B.reach = null; B.mode = 'act'; Audio8.sfx('tap'); renderSide(); dirty = true; return;
     }
     if (u) { Audio8.sfx('tap'); if (B.undo && B.undo.u !== u) B.undo = null; B.sel = u; B.reach = (u.side === B.side && !u.acted && !u.moved && !u.conf) ? reachable(u) : null; B.mode = u.side === B.side && !u.acted ? 'act' : 'idle'; renderSide(); dirty = true; }

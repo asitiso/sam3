@@ -16,7 +16,7 @@ const Cmd = (() => {
     if (!list.length) { Audio8.sfx('err'); await msg(opts.none || '실행할 수 있는 무장이 없습니다.'); return null; }
     const cols = Game.offCols(opts.cols || ['n', 'role', 'w', 'i', 'c', 'sol', 'tr', 'loy']);
     if (opts.score) cols.splice(1, 0, { k: 'recommend', label: '예상 효과', v: opts.score, f: o => '+' + fmt(opts.score(o)) });
-    const r = await UI.table(title, cols, list, { multi: opts.multi, max: opts.max, info: opts.info, search: list.length >= 7 ? o => o.n : false, searchPh: '무장 이름 검색', sortKey: opts.score ? 'recommend' : null });
+    const r = await UI.table(title, cols, list, { multi: opts.multi, max: opts.max, info: opts.info, search: list.length >= 7 ? o => o.n : false, searchPh: '무장 이름 검색', sortKey: opts.score ? 'recommend' : null, officerCards:true });
     return r ? (opts.multi ? r : r[0]) : null;
   }
   const done = o => { o.done = true; o.merit = (o.merit || 0) + 1; };

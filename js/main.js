@@ -268,7 +268,7 @@ const Main = (() => {
     $('#tDate').textContent = G.year + '년 ' + G.month + '월 (' + SEASON(G.month) + ')';
     { const wx = $('#wx'); if (wx) { const h = (G.year * 13 + G.month * 7) % 10; const k = [12, 1, 2].includes(G.month) && h < 7 ? 'snow' : [6, 7].includes(G.month) && h < 5 ? 'rain' : G.month === 4 && h < 3 ? 'petal' : ''; wx.className = 'wx ' + k; } }
     if (cid < 0 || cid === undefined) { $('#tWho').textContent = ''; $('#cityInfo').innerHTML = ''; return; }
-    const c = G.cities[cid];
+    const c = G.cities[cid]; if(!c)return;
     let shown = false;
     if ([3, 6, 9, 12].includes(G.month) && turnRes && Main.settings && Main.settings.news !== false && seasonSeen !== G.year * 100 + G.month) { seasonSeen = G.year * 100 + G.month; UI.toast(SEASON_NOTE[SEASON(G.month)], 5200); shown = true; } else { const st = situTip(G); if (st) { tipCard(st); shown = true; } else { const tip = firstTip(G); if (tip) { UI.toast(tip, 7500); shown = true; } } }
     settleNote(G, shown);
@@ -286,7 +286,7 @@ const Main = (() => {
     { const fr = G.offs.filter(o => o.st === 'free' && o.city === cid).length, cp = G.offs.filter(o => o.st === 'captive' && o.city === cid).length, kn = c.f >= 0 && G.humans.includes(c.f); const nb = CITIES[cid].adj.filter(j => G.cities[j].f >= 0 && G.cities[j].f !== c.f && !Game.isAlly(c.f, G.cities[j].f)).length;
       box.append(el('div', { class: 'cityfoot' }, (kn ? '재야 ' + fr + '명 · 포로 ' + cp + '명 · ' : '') + (nb ? '적 인접 ' + nb + '곳' : '후방')), el('div', { class: 'cityfoot wxline' }, (() => { const q = Battle.forecast(cid); return '이달 날씨 ' + q.list.slice(0, 3).map(a => a[0] + ' ' + a[1] + '%').join(' · ') + (q.bad ? ' — 조심: ' + q.bad.w : ''); })())); }
     if(turnRes&&cid!==G.cur)box.append(UI.btn('현재 차례 도시로',()=>{refresh(G.cur);MapView.centerOn(G.cur);},'gold'));
-    $('#cmds .btn').forEach(b => b.disabled = !turnRes || cid!==G.cur || c.f!==Game.viewF() || !!c.deleg);
+    $$('#cmds .btn').forEach(b => b.disabled = !turnRes || cid!==G.cur || c.f!==Game.viewF() || !!c.deleg);
     MapView.select(cid); MapView.invalidate();
   }
   async function factionDesk(){

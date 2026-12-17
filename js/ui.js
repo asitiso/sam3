@@ -164,7 +164,7 @@ const UI = (() => {
   function thumbOf(r) { try { if (!r || typeof r.id !== 'number' || typeof Game === 'undefined' || typeof OFFICERS === 'undefined') return null; if (!(r.custom || (OFFICERS[r.id] && OFFICERS[r.id].n === r.n))) return null; return el('img', { class: 'thm', src: Game.portrait(r), alt: '' }); } catch (e) { return null; } }
   function table(title, cols, rows, opts = {}) {
     return new Promise(res => {
-      const sel = new Set(opts.preselect || []);
+      const sel = new Set(opts.preselect || []); let cards=!!opts.officerCards&&innerWidth<=1100;try{const pref=localStorage.getItem('sam3_officer_view');if(opts.officerCards&&pref)cards=pref==='cards';}catch(e){}
       let sortK = opts.sortKey || null, sortDir = -1, filt = 0, q = '', tab = opts.tab || 0; if (opts.tabs) rows = opts.tabs[tab].rows;
       const tbar = opts.tabs ? el('div', { class: 'fbar tabs' }) : null;
       const drawT = () => { if (!tbar) return; tbar.innerHTML = ''; opts.tabs.forEach((tb, k) => tbar.append(btn(tb.label, () => { if (k === tab) return; tab = k; rows = tb.rows; filt = 0; sortK = null; drawT(); drawF(); render(); }, k === tab ? 'gold' : ''))); const on = tbar.querySelector('.gold'); if (on && on.scrollIntoView) { try { tbar.scrollLeft = Math.max(0, on.offsetLeft - 40); } catch (e) { } } };
@@ -172,12 +172,16 @@ const UI = (() => {
       const drawF = () => { if (!fbar) return; fbar.innerHTML = ''; opts.filters.forEach((fl, k) => { const n = rows.filter(fl.fn).length; if (k > 0 && n === 0 && k !== filt) return; const b = btn(fl.label + ' ' + n, () => { filt = k; drawF(); render(); }, k === filt ? 'gold' : ''); fbar.append(b); }); };
       const tb = el('tbody'); const thr = el('tr');
       const sbox = opts.search ? el('input', { type: 'search', class: 'tsearch', placeholder: opts.searchPh || '검색어 입력 (탭하면 키보드)', enterkeyhint: 'search', autocomplete: 'off' }) : null; if (sbox) sbox.addEventListener('input', () => { q = sbox.value.trim().toLowerCase(); render(); });
-      const wrap = el('div', { class: 'content', style: { maxHeight: opts.height || '62vh' } }, el('table', { class: 'tbl' }, el('thead', {}, thr), tb));
+      const tableEl=el('table',{class:'tbl'},el('thead',{},thr),tb), cardList=el('div',{class:'offcardlist'});const wrap=el('div',{class:'content',style:{maxHeight:opts.height||'62vh'}},tableEl,cardList);
+      const controls=opts.officerCards?el('div',{class:'offcontrols'}):null;
+      const toggle=controls?btn(cards?'표 보기':'카드 보기',()=>{cards=!cards;try{localStorage.setItem('sam3_officer_view',cards?'cards':'table')}catch(e){}render()}):null;
+      const sortSelect=controls?el('select',{'aria-label':'정렬 기준'},el('option',{value:''},'기본 순서'),...cols.filter(c=>c.k!=='n').map(c=>el('option',{value:c.k},c.label+'순'))):null;
+      if(controls){sortSelect.addEventListener('change',()=>{sortK=sortSelect.value||null;sortDir=-1;render()});controls.append(toggle,sortSelect,btn('순서 반전',()=>{sortDir=-sortDir;render()}));}
       for (const c of cols) thr.append(el('th', { onclick: () => { if (sortK === c.k) sortDir = -sortDir; else { sortK = c.k; sortDir = -1; } render(); } }, c.label));
       const info = el('div', { style: { fontSize: '.9em', color: '#bcd', minHeight: '1.2em' } });
       const val = (r, c) => c.v ? c.v(r) : r[c.k];
       function render() {
-        tb.innerHTML = '';
+        const oldScroll=wrap.scrollTop; tb.innerHTML='';cardList.replaceChildren();tableEl.style.display=cards?'none':'';cardList.style.display=cards?'grid':'none';if(toggle)toggle.textContent=cards?'표 보기':'카드 보기';if(sortSelect)sortSelect.value=sortK||'';
         let rs = fbar ? rows.filter(opts.filters[filt].fn) : rows.slice();
         if (q) { const qs = q.split(/\s+/).filter(Boolean); rs = rs.filter(r => { const hay = (opts.search === true ? cols.map(c => String(val(r, c))).join(' ') : opts.search(r)).toLowerCase(); return qs.every(w => hay.includes(w)); }); }
         if (sortK) { const c = cols.find(x => x.k === sortK); rs.sort((a, b) => { const x = val(a, c), y = val(b, c); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; }); }
@@ -186,26 +190,27 @@ const UI = (() => {
           const tr = el('tr', { class: (sel.has(r) ? 'sel ' : '') + (dis ? 'dis' : ''), tabindex: dis ? '-1' : '0', 'aria-selected': opts.multi ? String(sel.has(r)) : null });
           tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.click(); } });
           let ci = 0; for (const c of cols) { const raw = val(r, c); const shown = c.f ? c.f(r) : raw; const num = (typeof raw === 'number' && (typeof shown === 'number' || /^(약 )?[-+]?[\d,.]+(%|만|천)?$/.test(String(shown)))) || (typeof shown === 'string' && /^(약 )?[-+]?[\d,.]+(%|만|천)?$/.test(shown)) || shown === '-' || shown === '?'; const txt = typeof shown === 'number' && !Number.isInteger(shown) ? Math.round(shown) : shown; const tn = ci++ === 0 ? (opts.thumb ? opts.thumb(r) : thumbOf(r)) : null; const wi = typeof txt === 'string' && /^⚠\uFE0F?\s/.test(txt); tr.append(tn ? el('td', { class: 't' }, tn, txt) : wi ? el('td', { class: 't' }, el('span', { class: 'wico' }), ' ' + txt.replace(/^⚠\uFE0F?\s*/, '')) : el('td', { class: num ? 'n' : 't' }, txt)); }
-          tr.addEventListener('click', e => {
+          const choose=e=>{
             if (ghost(e)) return;
             if (dis) { Audio8.sfx('err'); if (typeof dis === 'string') toast(dis); return; }
             Audio8.sfx('tap');
             if (opts.multi) { if (sel.has(r)) sel.delete(r); else if (!opts.max || sel.size < opts.max) sel.add(r); else toast('최대 ' + opts.max + '명까지 선택할 수 있습니다'); render(); }
             else if (opts.view) { Promise.resolve(opts.view(r)).then(v => { if (v === 'close') { h.close(); res([]); } }); }
             else { h.close(); res([r]); }
-          });
-          tb.append(tr);
+          };
+          if(cards){const active=sel.has(r),pic=opts.thumb?opts.thumb(r):thumbOf(r);const details=cols.filter(c=>c.k!=='n'&&c.k!=='recommend').map(c=>{const shown=c.f?c.f(r):val(r,c);return el('span',{class:'offstat'},el('small',{},c.label),el('b',{},shown??'-'));});const rec=cols.find(c=>c.k==='recommend');const card=el('button',{type:'button',class:'offcard'+(active?' selected':'')+(dis?' disabled':''),'aria-pressed':opts.multi?String(active):null,onclick:choose},pic,el('div',{class:'offcardbody'},el('div',{class:'offcardname'},el('b',{},cols[0].f?cols[0].f(r):r.n),rec?el('strong',{},rec.f?rec.f(r):val(r,rec)):null,opts.multi?el('span',{class:'offcheck'},active?'✓':'＋'):null),el('div',{class:'offstats'},...details)));if(dis)card.setAttribute('aria-disabled','true');cardList.append(card);}else{tr.addEventListener('click',choose);tb.append(tr);}
         }
         { const fr = tb.firstChild; [...thr.children].forEach((th, i) => { const c = cols[i]; th.style.textAlign = fr && fr.children[i] && fr.children[i].classList.contains('n') ? 'right' : 'left'; th.textContent = c.label + (sortK === c.k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''); }); }
         if (opts.multi) info.textContent = (opts.info ? opts.info([...sel]) + '  ' : '') + '선택: ' + sel.size + (opts.max ? '/' + opts.max : '');
         else if (opts.info) info.textContent = opts.info([]);
         else if (opts.tabs && opts.tabs[tab].note) info.textContent = opts.tabs[tab].note(rs);
-        if (q) info.textContent += ' · 검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오');
+        if (q) info.textContent += ' · 검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오'); if(cards&&!rs.length)cardList.append(el('p',{},'표시할 장수가 없습니다.'));wrap.scrollTop=oldScroll;
       }
-      const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, tbar, sbox, fbar, wrap, info), { title, style: { width: opts.width || 'min(100%,52em)' } });
+      const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, tbar, sbox, fbar, controls, wrap, info), { title, style: { width: opts.width || 'min(100%,52em)' } });
       drawT(); drawF();
       const bs = el('div', { class: 'mbtns' });
-      if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.filters && !opts.filters[filt].fn(r)) continue; if (q && !q.split(/\s+/).every(w => (opts.search === true ? cols.map(c => String(val(r,c))).join(' ') : opts.search(r)).toLowerCase().includes(w))) continue; if (opts.max && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
+      if(opts.multi&&opts.officerCards)bs.append(btn('선택 해제',()=>{sel.clear();render()}));
+       if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.filters && !opts.filters[filt].fn(r)) continue; if (q && !q.split(/\s+/).every(w => (opts.search === true ? cols.map(c => String(val(r,c))).join(' ') : opts.search(r)).toLowerCase().includes(w))) continue; if (opts.max && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
       if (!opts.view) bs.append(btn(opts.cancelLabel || '취소', () => { h.close(); res(null); }, 'red')); // 보기 전용 표는 닫기 버튼 하나만
       if (opts.multi || opts.view) bs.append(btn(opts.okLabel || (opts.view && !opts.multi ? '닫기' : '결정'), () => { if (opts.view) { h.close(); res([]); return; } if (sel.size < ((opts.min ?? 1))) { Audio8.sfx('err'); toast('선택해 주십시오'); return; } h.close(); Audio8.sfx('ok'); res([...sel]); }, 'gold'));
       h.box.append(bs); h.cancel = () => { h.close(); res(opts.view ? [] : null); };
