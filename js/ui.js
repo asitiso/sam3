@@ -60,6 +60,7 @@ const UI = (() => {
   }
   function portraitImg(o) { return el('img', { class: 'px', src: Game.portrait(o), alt: o.n }); }
   // 메시지 (탭하면 진행)
+  function eventImg(n,cls,legacy=n){const modern=typeof Main!=='undefined'&&!Main.settings.classicUI&&UXArt.eventUrl(n);const im=el('img',{class:cls+(modern?' uxevent':' px'),src:modern||'assets/img/'+legacy+'.png',alt:''});if(modern)im.addEventListener('error',()=>{im.src='assets/img/'+legacy+'.png';im.classList.remove('uxevent');im.classList.add('px')},{once:true});return im;}
   function msg(text, opts = {}) {
     text = fixJosa(text).replace(/⚠️?/g, '※');
     if (opts.auto === undefined && typeof Game !== 'undefined' && Game.quiet && Game.quiet()) opts = { ...opts, auto: 1400 }, (Game.G.qlog = Game.G.qlog || []).push(String(text).split('\n')[0].slice(0, 56)), Game.G.qlog.length > 40 && Game.G.qlog.shift(); // 일괄 종료 직후 한 달: 알림창은 저절로 닫힌다(결정을 묻는 창은 그대로)
@@ -70,7 +71,7 @@ const UI = (() => {
       if (opts.o) wrap.append(el('div', { class: 'nm' }, opts.o.n));
       wrap.append(txt);
       const body = el('div', { class: 'col' });
-      if (opts.img) body.append(el('img', { class: 'evimg px', src: 'assets/img/' + altImg(opts.img) + '.png' }));
+      if(opts.img)body.append(eventImg(opts.img,'evimg',altImg(opts.img)));
       const mw = el('div', { class: 'msgwin' }, opts.o ? portraitImg(opts.o) : null, wrap);
       body.append(mw);
       const next = el('div', { class: 'next' }, '▼');
@@ -96,7 +97,7 @@ const UI = (() => {
     text = fixJosa(text);
     return new Promise(res => {
       const body = el('div', { class: 'col' });
-      if (opts.img) body.append(el('img', { class: 'evimg px', src: 'assets/img/' + opts.img + '.png' }));
+      if(opts.img)body.append(eventImg(opts.img,'evimg'));
       body.append(el('div', { class: 'msgwin' }, opts.o ? portraitImg(opts.o) : null, el('div', { class: 'col grow' }, opts.o ? el('div', { class: 'nm' }, opts.o.n) : null, el('div', { class: 'txt' }, text))));
       const h = open(body, { title: opts.title, style: { width: 'min(100%,40em)' } });
       const bs = el('div', { class: 'mbtns' },
@@ -109,7 +110,7 @@ const UI = (() => {
   // 명령 메뉴·표 위에 붙는 그림띠(제목 앞부분으로 고른다). opts.banner가 있으면 그것을, opts.noBanner면 붙이지 않는다
   const MENU_ART = [['군사', 'march_b'], ['내정', 'harvest'], ['인사', 'council'], ['외교', 'alliance'], ['계략', 'scheme'], ['정보', 'ranking'], ['상인', 'merchant'], ['등용 대상', 'recruit'], ['임명', 'coronation'], ['하사할 보물', 'emperor'],
     ['시스템', 'capital', 1], ['설정', 'seasons', 1], ['도움말', 'tutorial', 1], ['저장할 슬롯', 'tongque', 1], ['불러올 슬롯', 'tongque', 1], ['난이도', 'council', 1], ['플레이 방식', 'newruler', 1], ['군주 순위', 'ranking'], ['외교 관계', 'alliance'], ['포로', 'prisoner'], ['호출할 무장', 'recruit_b'], ['등용할 무장', 'recruit'], ['월간 보고', 'seasons'], ['후계자', 'coronation'], ['위임할 도시', 'council'], ['총대장', 'march']];
-  const artFor = (title, opts) => { if (opts.noBanner) return null; const scene=opts.scene||(!opts.banner&&[['군사','barracks'],['내정','office'],['인사','office'],['외교','diplomacy'],['상인','market'],['병기 제작','workshop'],['천자','palace'],['임명','palace'],['후계자','palace']].find(([k])=>String(title).startsWith(k))?.[1]);if(scene&&!Main.settings.classicUI)return el('img',{class:'tbanner uxscene',src:UXArt.url('scene-'+scene),alt:''}); const m = MENU_ART.find(([k]) => String(title).startsWith(k)) || []; const n = opts.banner || m[1]; return n ? el('img', { class: 'tbanner px' + (m[2] && !opts.banner ? ' sm' : ''), src: 'assets/img/' + n + '.png', alt: '' }) : null; };
+  const artFor = (title, opts) => { if (opts.noBanner) return null; const scene=opts.scene||(!opts.banner&&[['군사','barracks'],['내정','office'],['인사','office'],['외교','diplomacy'],['상인','market'],['병기 제작','workshop'],['천자','palace'],['임명','palace'],['후계자','palace']].find(([k])=>String(title).startsWith(k))?.[1]);if(scene&&!Main.settings.classicUI)return el('img',{class:'tbanner uxscene',src:UXArt.url('scene-'+scene),alt:''}); const m = MENU_ART.find(([k]) => String(title).startsWith(k)) || []; const n = opts.banner || m[1]; return n?eventImg(n,'tbanner'+(m[2]&&!opts.banner?' sm':'')):null; };
   function menu(title, items, opts = {}) {
     return new Promise(res => {
       const list = el('div', { class: 'menulist content' });

@@ -160,7 +160,7 @@ const War = (() => {
       const home = C(fromCid).f === attF ? fromCid : (Game.facCities(attF)[0] || {}).id;
       for (const o of offs) if (!capIds.has(o.id) && o.st === 'serve') { if (home !== undefined) o.city = home; }
       if (home !== undefined) C(home).rice += Math.max(0, rice), C(home).gold += gold;
-      if (humanInvolved) { Audio8.play(Game.F(attF).human && !(defF >= 0 && Game.F(defF).human) ? 'lose' : 'win'); await UI.msg(CITIES[tgt].n + ' 방어에 성공했습니다. ' + Game.fname(attF) + '은(는) 퇴각했습니다.', { o: defs[0] }); }
+      if (humanInvolved) { Audio8.play(Game.F(attF).human && !(defF >= 0 && Game.F(defF).human) ? 'lose' : 'win'); await UI.msg(CITIES[tgt].n + ' 방어에 성공했습니다. ' + Game.fname(attF) + '은(는) 퇴각했습니다.', { o: defs[0],img:'victory' }); }
     }
     // 포로
     for (const { o, by } of res.captured) {
@@ -1136,8 +1136,8 @@ const Battle = (() => {
       const st = u => B.killed.includes(u.o) ? '전사' : B.captured.some(c => c.o === u.o) ? '포로' : u.retreated ? '퇴각' : u.alive ? '건재' : '패주';
       const rows = B.units.map(u => ({ u, s: u.side === 0 ? '공' : '수', n: u.o.n, t: TYPE[u.type] ? TYPE[u.type].n : '', a: u.sol0 ?? u.sol, b: Math.max(0, u.alive ? u.sol : 0), st: st(u) }));
       const tot = sd => rows.filter(r => r.u.side === sd).reduce((p, r) => [p[0] + r.a, p[1] + r.b], [0, 0]);
-      const t0 = tot(0), t1 = tot(1);
-      await UI.table('전투 결과 — ' + Math.min(30, B.day) + '일간 · ' + Game.fname(B.f[winner]) + ' 승리 (' + why + ')', [{ k: 's', label: '군' }, { k: 'n', label: '장수' }, { k: 't', label: '병종' }, { k: 'a', label: '출진', f: r => fmt(r.a) }, { k: 'b', label: '잔존', f: r => fmt(r.b) }, { k: 'st', label: '상태' }], rows, { view: () => { }, banner: B.human[winner] ? 'victory' : B.human[1 - winner] ? 'defeat_fall' : 'siege', okLabel: '확인', cancelLabel: '닫기', text: '공격 ' + Game.fname(B.f[0]) + ' ' + fmt(t0[0]) + ' → ' + fmt(t0[1]) + '   /   수비 ' + Game.fname(B.f[1]) + ' ' + fmt(t1[0]) + ' → ' + fmt(t1[1]) });
+      const t0=tot(0),t1=tot(1);const resultSummary=el('div',{class:'warresult'},...[t0,t1].map((t,i)=>el('div',{class:'warresultside'+(i===winner?' winner':'')},el('b',{},(i===0?'공격':'수비')+' · '+Game.fname(B.f[i])+(i===winner?' · 승리':'')),el('span',{},fmt(t[0])+' → '+fmt(t[1])+'명'),el('div',{class:'warresultbar'},el('i',{style:{width:clamp(t[1]/Math.max(1,t[0])*100,0,100)+'%'}})),el('small',{},'전투 종료 시 잔존 부대 '+Math.round(t[1]/Math.max(1,t[0])*100)+'%'))));
+      await UI.table('전투 결과 — ' + Math.min(30, B.day) + '일간 · ' + Game.fname(B.f[winner]) + ' 승리 (' + why + ')', [{ k: 's', label: '군' }, { k: 'n', label: '장수' }, { k: 't', label: '병종' }, { k: 'a', label: '출진', f: r => fmt(r.a) }, { k: 'b', label: '잔존', f: r => fmt(r.b) }, { k: 'st', label: '상태' }], rows, { view: () => { }, banner: B.human[winner] ? 'victory' : B.human[1 - winner] ? 'defeat_fall' : 'siege', okLabel: '확인', cancelLabel: '닫기', text:resultSummary });
     }
     // 결과 반영
     for (const u of B.units) { u.o.sol = Math.max(0, u.sol); if (u.reinf !== undefined && !u.alive && !B.captured.some(c => c.o === u.o)) { } }
