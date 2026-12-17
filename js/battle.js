@@ -440,21 +440,23 @@ const Battle = (() => {
   function resize(w) { const r = w.getBoundingClientRect(); const dpr = Math.min(typeof Main !== 'undefined' && Main.settings.lowfx ? 1 : 2, devicePixelRatio || 1); view.vw = r.width; view.vh = r.height; view.dpr = dpr; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); const s1 = r.width / ((COLS + 0.5) * Math.sqrt(3)), s2 = r.height / ((ROWS - 1) * 1.5 + 2); view.base = Math.min(s1, s2); clampView(); dirty = true; }
   function clampView() { const s = view.base * view.z; view.s = s; const W = (COLS + 0.5) * Math.sqrt(3) * s, H = ((ROWS - 1) * 1.5 + 2) * s; view.ox = W <= view.vw ? (view.vw - W) / 2 : clamp(view.ox, view.vw - W, 0); view.oy = H <= view.vh ? (view.vh - H) / 2 : clamp(view.oy, view.vh - H, 0); }
   const hc = (x, y) => [view.ox + view.s * Math.sqrt(3) * (x + 0.5 + 0.5 * (y & 1)), view.oy + view.s * (1 + 1.5 * y)];
+  function focusUnit(u) { if (!u) return; const [x,y] = hc(u.x,u.y); view.ox += view.vw/2-x; view.oy += view.vh/2-y; clampView(); dirty = true; }
+  function nextUnit() { if (!isHumanTurn() || B.mode === 'target') return; const units = B.units.filter(u => u.alive && u.side === B.side && !u.acted); if (!units.length) return; const u = units[(units.indexOf(B.sel)+1)%units.length]; if (B.undo && B.undo.u !== u) B.undo = null; B.sel=u; B.inspect=null; B.reach=!u.moved && !u.conf ? reachable(u) : null; B.mode='act'; focusUnit(u); renderSide(); }
   function input(w) {
     const ptrs = new Map(); let st = null, moved = false, pin = null;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { st = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; moved = true; } });
-    cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (pin && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; view.z = clamp(pin.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d, 1, 3); clampView(); dirty = true; } else if (st && ptrs.size === 1) { const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.ox = st.ox + dx; view.oy = st.oy + dy; clampView(); dirty = true; } } });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { st = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy }; moved = false; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const r=cv.getBoundingClientRect(), mx=(a[0]+b[0])/2-r.left, my=(a[1]+b[1])/2-r.top; pin = { d: Math.max(1,Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx:(mx-view.ox)/view.s, wy:(my-view.oy)/view.s }; moved = true; } });
+    cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (pin && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; view.z = clamp(pin.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d, 1, 3); const r=cv.getBoundingClientRect(), s=view.base*view.z; view.ox=(a[0]+b[0])/2-r.left-pin.wx*s; view.oy=(a[1]+b[1])/2-r.top-pin.wy*s; clampView(); dirty = true; } else if (st && ptrs.size === 1) { const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.ox = st.ox + dx; view.oy = st.oy + dy; clampView(); dirty = true; } } });
     // 60차: 전장을 길게 누르면 그 칸의 부대·지형 카드를 보여 준다 (적 부대도 선택하지 않고 확인, 손을 떼면 닫힘 · 이어지는 탭은 무시)
     let pT = 0; const pEnd = () => { clearTimeout(pT); document.querySelectorAll('.peek.bpk').forEach(p => p.remove()); };
     cv.addEventListener('pointerdown', e => { pEnd(); bpeeked = false; const px = e.clientX, py = e.clientY; pT = setTimeout(() => { if (moved || ptrs.size !== 1 || !B || B.over) return; const h = hexAt(px, py); if (!h) return; bpeeked = true; peekHex(h[0], h[1], px, py); }, 480); });
     cv.addEventListener('pointermove', e => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) pEnd(); });
     cv.addEventListener('pointerup', () => setTimeout(() => { pEnd(); bpeeked = false; }, 0)); cv.addEventListener('pointercancel', () => { pEnd(); bpeeked = false; }); cv.addEventListener('contextmenu', e => e.preventDefault());
-    const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pin = null; if (!ptrs.size) { if (!moved) tapAt(e.clientX, e.clientY); st = null; } };
+    const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (ptrs.size < 2) pin = null; if (ptrs.size === 1) { const [a]=ptrs.values(); st={x:a[0],y:a[1],ox:view.ox,oy:view.oy}; moved=true; } if (!ptrs.size) { if (!moved) tapAt(e.clientX, e.clientY); st = null; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); st = null; pin = null; });
   }
   let bpeeked = false;
   function peekHex(x, y, sx, sy) {
-    const u = unitAt(x, y), t = TER[B.map[y][x]], ty = u ? TYPE[u.type] : null, rows = [];
+    const raw = unitAt(x, y), u = raw && !(raw.hid && B.human[1-raw.side] && !B.human[raw.side]) ? raw : null, t = TER[B.map[y][x]], ty = u ? TYPE[u.type] : null, rows = [];
     rows.push(el('div', {}, el('b', {}, t.n), ' · 방어 ×' + t.def + (B.fire[y][x] > 0 ? ' · 불길' : '') + ' · 이동비용 보병 ' + t.cost[0] + (t.burn ? ' · 화공 ' + Math.round(t.burn * 100) + '%' : '')));
     if (u && u.alive) rows.push(el('div', {}, el('b', {}, u.o.n + (u.lead ? ' [대장]' : '')), ' — ' + Game.fname(B.f[u.side]) + ' · ' + (ty ? ty.n : u.type)), el('div', { class: 'pk' }, el('span', { class: 'dim' }, '병력'), el('span', {}, fmt(u.sol) + ' / ' + fmt(u.sol0) + ' (' + Math.round(u.sol / Math.max(1, u.sol0) * 100) + '%)'), el('span', { class: 'dim' }, '능력'), el('span', {}, '무' + S(u.o, 'w') + ' 지' + S(u.o, 'i') + ' 육' + S(u.o, 'l') + ' 수' + S(u.o, 'v'))), el('div', { class: 'dim' }, (u.conf ? '혼란 · ' : '') + (u.acted ? '행동완료' : u.moved ? '이동함' : '대기 중')));
     else rows.push(el('div', { class: 'dim' }, '비어 있는 칸'));
@@ -569,6 +571,8 @@ const Battle = (() => {
       // 깃발
       g.fillStyle = '#000'; g.fillRect(cx + s * .35, cy - s * .85, 2, s * .9); g.fillStyle = col; g.fillRect(cx + s * .35 + 2, cy - s * .85, s * .42, s * .3); if (u.lead) { g.fillStyle = '#ffe040'; g.fillRect(cx + s * .35 + 2, cy - s * .55, s * .42, 2); }
       g.globalAlpha = 1;
+      if (u.type === 'sxbow') { g.fillStyle='#f5dc8b'; g.fillRect(cx+s*.35,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); g.fillRect(cx+s*.52,cy-s*.32,Math.max(2,s*.12),Math.max(2,s*.12)); }
+      const hpw=s*1.1; g.fillStyle='#222'; g.fillRect(cx-hpw/2,cy-s*.92,hpw,3); g.fillStyle=u.sol/u.sol0>.5?'#9cce87':'#ec9b5d'; g.fillRect(cx-hpw/2,cy-s*.92,hpw*clamp(u.sol/Math.max(1,u.sol0),0,1),3);
       if (u.conf) { g.fillStyle = '#ff0'; g.fillText('?', cx - s * .45, cy - s * .55); }
       const label = u.sol >= 10000 ? (u.sol / 10000).toFixed(1) + '만' : String(u.sol);
       g.fillStyle = 'rgba(0,0,0,.75)'; const lw = g.measureText(label).width + 4; g.fillRect(cx - lw / 2, cy + s * .42, lw, fs + 1);
@@ -637,6 +641,8 @@ const Battle = (() => {
       box.append(el('div', { class: 'row' }, el('img', { class: 'px', src: Game.portrait(u.o), style: { width: '3em', height: '3.6em', border: '.1em solid #000' } }), el('div', { class: 'col', style: { gap: '.1em' } }, el('b', { style: { color: 'var(--gold)' } }, u.o.n + (u.lead ? ' [대장]' : '')), el('span', {}, Game.fname(B.f[u.side]) + ' · ' + TYPE[u.type].n), el('span', {}, '병사 ' + fmt(u.sol) + ' 훈련 ' + u.o.tr))),
         el('div', { style: { fontSize: '.88em', marginTop: '.2em' } }, '무' + S(u.o, 'w') + ' 지' + S(u.o, 'i') + ' 육' + S(u.o, 'l') + ' 수' + S(u.o, 'v') + ' · ' + tt.n + (tt.def !== 1 && tt.def < 50 ? ' 방어×' + tt.def : '') + (engTer(u) ? ' · ' + engTer(u)[1] : '') + (u.conf ? ' · 혼란' : '') + (u.acted ? ' · 행동완료' : '')));
     } else box.append(el('div', { style: { fontSize: '.9em', color: '#bcd' } }, B.setup.watch ? '관전 중: ' + Game.fname(B.f[0]) + ' 대 ' + Game.fname(B.f[1]) : isHumanTurn() ? '아군 부대를 탭하여 선택하십시오.\n이동 → 행동 순서로 명령합니다.' : '적군이 행동 중입니다...'));
+    const inspect = B.inspect;
+    if (u && u.side === B.side && isHumanTurn() && !u.acted && inspect && inspect.alive && inspect.side !== u.side && !(inspect.hid && B.human[1-inspect.side] && !B.human[inspect.side])) { const q=estAtk(u,inspect), sk=estSkill(u,inspect); box.append(el('div',{class:'combatpreview'},el('b',{},inspect.o.n+' · 예상 피해'),el('div',{},'적 −'+fmt(q.lo)+'~'+fmt(q.hi)),el('div',{},q.ranged?'반격 없음':'아군 −'+fmt(q.clo)+'~'+fmt(q.chi)),el('div',{},q.d>q.reach?'사거리 밖 · 접근 가정':('화계 '+(sk.fire.ok?pct(sk.fire.p):'불가')+' · '+(sk.trickOk?sk.trick.map(t=>t.n+' '+pct(t.p)).join(' / '):'계략 불가'))))); }
     side.append(box);
     const acts = el('div', { class: 'bacts' });
     const mine = u && u.side === B.side && isHumanTurn() && !u.acted;
@@ -672,8 +678,10 @@ const Battle = (() => {
     }
     side.append(acts);
     side.append(el('div', { class: 'win blog', id: 'blog' }));
-    const endb = UI.btn('턴 종료 ▶', () => endPhase(), 'gold'); endb.style.minHeight = '2.6em'; if (!isHumanTurn()) endb.disabled = true;
-    side.append(endb);
+    const remaining = B.units.filter(u=>u.alive && u.side===B.side && !u.acted).length;
+    const next = UI.btn('다음 부대 '+remaining, nextUnit); next.disabled = !isHumanTurn() || !remaining || B.mode==='target';
+    const endb = UI.btn('턴 종료 ▶', () => endPhase(), 'gold'); if (!isHumanTurn()) endb.disabled = true;
+    side.append(el('div',{class:'battlefooter'},next,endb));
     log('');
     B.log.pop();
   }
@@ -722,12 +730,15 @@ const Battle = (() => {
   }
   function tapAt(sx, sy) {
     if (!B || B.over || bpeeked) return; const h = hexAt(sx, sy); if (!h) return; const [x, y] = h; const u = unitAt(x, y);
-    if (B.setup.watch) { A(B.fast ? '▶ 보통 속도' : '» 빨리 감기', () => { B.fast = !B.fast; renderSide(); }, false, 'gold'); }
+    if (B.setup.watch) return;
     else if (B.mode === 'target') {
       if (B.targets && B.targets.some(([a, b]) => a === x && b === y)) { const k = B.tkind; B.mode = 'idle'; B.targets = null; doAction(B.sel, k, x, y); } else Audio8.sfx('err');
       return;
     }
     if (!isHumanTurn()) { if (u) { B.sel = u; B.reach = null; renderSide(); dirty = true; } return; }
+    if (u && u.hid && B.human[1-u.side] && !B.human[u.side]) return;
+    if (B.sel && B.sel.side === B.side && !B.sel.acted && u && u.side !== B.side) { B.inspect=u; renderSide(); dirty=true; Audio8.sfx('tap'); return; }
+    B.inspect=null;
     if (B.sel && B.sel.side === B.side && !B.sel.moved && B.reach && B.reach.has(x + ',' + y) && !(u && u !== B.sel)) {
       const s = B.sel; if (x !== s.x || y !== s.y) { B.undo = { u: s, x: s.x, y: s.y }; moveUnit(s, x, y); } s.moved = true; B.reach = null; B.mode = 'act'; Audio8.sfx('tap'); renderSide(); dirty = true; return;
     }

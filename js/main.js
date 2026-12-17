@@ -15,7 +15,10 @@ const Save = (() => {
 
 // ===== 메인: 화면 전환·타이틀·시나리오·지도 화면 =====
 const Main = (() => {
-  const settings = Object.assign({ bgm: 50, sfx: 70, msg: 2, bspeed: 2 }, JSON.parse(localStorage.getItem('sam3pwa_settings') || '{}'));
+  let storedSettings = {}; try { storedSettings = JSON.parse(localStorage.getItem('sam3pwa_settings') || '{}') || {}; } catch (e) { console.warn('설정 복구', e); }
+  const settings = Object.assign({ bgm: 50, sfx: 70, msg: 2, bspeed: 2, classicUI: false }, storedSettings);
+  const applyTheme = () => document.documentElement.classList.toggle('modern-ui', !settings.classicUI);
+  applyTheme();
   // 저사양 기기 자동 감지 (처음 한 번)
   if (settings.lowfx === undefined) settings.lowfx = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
   function applyLowfx() { document.documentElement.classList.toggle('lowfx', !!settings.lowfx); }
@@ -290,7 +293,7 @@ const Main = (() => {
   }
   async function settingsMenu() {
     while (true) {
-      const v = await UI.menu('설정', [{ label: '음악 음량', value: 'bgm', sub: settings.bgm + '%' }, { label: '효과음 음량', value: 'sfx', sub: settings.sfx + '%' }, { label: '메시지 속도', value: 'msg', sub: ['즉시', '빠름', '보통', '느림'][settings.msg] }, { label: '전투 속도', value: 'bs', sub: ['느림', '보통', '빠름', '최고속'][settings.bspeed ?? 2] }, { label: '외교 제안 응답', value: 'dipl', sub: ({ ask: '그때마다 묻기', refuse: '항상 거절', fav: '유리하면 수락' })[settings.dipl || 'ask'] }, { label: '방어전 처리', value: 'defb', sub: ({ ask: '그때마다 직접', auto: '자동 결판', deploy: '자동 배치 후 관전' })[settings.defb || 'ask'] }, { label: '군사 월례 조언', value: 'advice', sub: settings.advice === false ? '끔' : '켬' }, { label: '전투 결과표', value: 'btable', sub: settings.btable === false ? '생략' : '표시' }, { label: '전장 계절 표현', value: 'bseason', sub: settings.bseason === false ? '끔 (항상 여름)' : '켬' }, { label: '저사양 모드', value: 'lowfx', sub: settings.lowfx ? '켬 (애니메이션·해상도↓)' : '끔' }, { label: '계절별 지도 음악', value: 'season', sub: settings.season === false ? '끔' : '켬' }, { label: '월 결산 알림', value: 'settle', sub: settings.settle === false ? '끔' : '켬 (매달 초 지난달 증감)' }, { label: '첫 플레이 안내', value: 'tips', sub: settings.tips === false ? '끔' : '켬 (처음 14턴의 요령 · 막힐 때의 조언)' }, { label: '도시 날씨 아이콘', value: 'wxicon', sub: settings.wxicon === false ? '끔' : '켬 (이달 대표 날씨)' }, { label: '지도 날씨 연출', value: 'mwx', sub: settings.mwx === false ? '끔' : settings.lowfx ? '켬 (저사양 모드에서는 쉼)' : '켬 (꽃잎·장마·낙엽·눈)' }, { label: '타국 점령 알림', value: 'news', sub: settings.news === false ? '끔' : '켬' }, { label: '타국 전투 관전', value: 'watch', sub: ({ off: '안 함', near: '인접 지역만', all: '모두' })[settings.watch || 'off'] }], { cols: 2, cancelLabel: '닫기' });
+      const v = await UI.menu('설정', [{ label: '음악 음량', value: 'bgm', sub: settings.bgm + '%' }, { label: '효과음 음량', value: 'sfx', sub: settings.sfx + '%' }, { label: '메시지 속도', value: 'msg', sub: ['즉시', '빠름', '보통', '느림'][settings.msg] }, { label: '전투 속도', value: 'bs', sub: ['느림', '보통', '빠름', '최고속'][settings.bspeed ?? 2] }, { label: '외교 제안 응답', value: 'dipl', sub: ({ ask: '그때마다 묻기', refuse: '항상 거절', fav: '유리하면 수락' })[settings.dipl || 'ask'] }, { label: '방어전 처리', value: 'defb', sub: ({ ask: '그때마다 직접', auto: '자동 결판', deploy: '자동 배치 후 관전' })[settings.defb || 'ask'] }, { label: '군사 월례 조언', value: 'advice', sub: settings.advice === false ? '끔' : '켬' }, { label: '전투 결과표', value: 'btable', sub: settings.btable === false ? '생략' : '표시' }, { label: '전장 계절 표현', value: 'bseason', sub: settings.bseason === false ? '끔 (항상 여름)' : '켬' }, { label: '화면 디자인', value: 'theme', sub: settings.classicUI ? '고전 남색' : '먹색·금색' }, { label: '저사양 모드', value: 'lowfx', sub: settings.lowfx ? '켬 (애니메이션·해상도↓)' : '끔' }, { label: '계절별 지도 음악', value: 'season', sub: settings.season === false ? '끔' : '켬' }, { label: '월 결산 알림', value: 'settle', sub: settings.settle === false ? '끔' : '켬 (매달 초 지난달 증감)' }, { label: '첫 플레이 안내', value: 'tips', sub: settings.tips === false ? '끔' : '켬 (처음 14턴의 요령 · 막힐 때의 조언)' }, { label: '도시 날씨 아이콘', value: 'wxicon', sub: settings.wxicon === false ? '끔' : '켬 (이달 대표 날씨)' }, { label: '지도 날씨 연출', value: 'mwx', sub: settings.mwx === false ? '끔' : settings.lowfx ? '켬 (저사양 모드에서는 쉼)' : '켬 (꽃잎·장마·낙엽·눈)' }, { label: '타국 점령 알림', value: 'news', sub: settings.news === false ? '끔' : '켬' }, { label: '타국 전투 관전', value: 'watch', sub: ({ off: '안 함', near: '인접 지역만', all: '모두' })[settings.watch || 'off'] }], { cols: 2, cancelLabel: '닫기' });
       if (v === 'watch') { const n = await UI.menu('타국 전투 관전 (컴퓨터끼리의 전투를 헥스 화면으로 보기)', [{ label: '안 함', value: 'off' }, { label: '인접 지역만', value: 'near' }, { label: '모두', value: 'all' }], { cols: 3 }); if (n) settings.watch = n; }
       if (v === 'season') settings.season = settings.season === false;
       if (v === 'tips') settings.tips = settings.tips === false;
@@ -307,13 +310,14 @@ const Main = (() => {
       if (v === 'btable') settings.btable = settings.btable === false;
       if (v === 'bseason') settings.bseason = settings.bseason === false;
       if (v === 'dipl') { const n = await UI.menu('외교 제안 응답 (동맹·혼인 제의가 올 때)', [{ label: '그때마다 묻기', value: 'ask', sub: '기본' }, { label: '항상 거절', value: 'refuse', sub: '묻지 않고 거절 (항복 권고도 거부)' }, { label: '유리하면 수락', value: 'fav', sub: '적대가 낮은 상대의 동맹·혼인만 수락, 항복은 거부' }], { cols: 1 }); if (n) settings.dipl = n; }
+      if (v === 'theme') { settings.classicUI = !settings.classicUI; applyTheme(); }
       if (v === 'lowfx') { settings.lowfx = !settings.lowfx; applyLowfx(); window.dispatchEvent(new Event('resize')); }
       saveSettings();
     }
   }
   // ===== 도움말 =====
   const HELP = {
-    군사: '출진: 이웃 적 도시를 공격합니다(최대 10명). 이동: 무장을 아군 도시로 옮깁니다. 징병: 금과 인구로 병사를 모읍니다(민충이 조금 떨어짐). 훈련: 부대의 훈련도를 올립니다. 배분: 무장들 사이에 병사를 나눕니다. 수송: 금·쌀을 다른 아군 도시로 보냅니다. 적 도시 카드의 「출진 대상으로」로 나가면 출진 직전에 전력 비교와 군사의 평가가 나옵니다.',
+    군사: '출진: 이웃 적 도시를 공격합니다(최대 10명). 이동: 무장을 아군 도시로 옮깁니다. 징병: 금과 인구로 병사를 모읍니다(민충이 조금 떨어짐). 훈련: 부대의 훈련도를 올립니다. 배분: 무장들 사이에 병사를 나눕니다. 수송: 금·쌀을 다른 아군 도시로 보냅니다. 모든 출진 경로에서 출진 직전에 전력 비교와 군사의 평가가 나옵니다.',
     내정: '개간(토지→가을 쌀 수확), 치수(홍수 피해 감소), 상업 투자(1월 금 수입), 시혜(쌀을 나눠 민충 상승), 축성(성 방어도). 담당 무장의 지력·무력·매력이 효과를 좌우합니다.',
     인사: '탐색: 재야 인재와 보물을 찾습니다. 등용: 재야·타국 무장을 영입합니다(상성과 충성이 중요, 혈족은 넘어오지 않음). 포상: 금이나 보물로 충성을 올립니다. 몰수·호출·해고·임명(태수·군사·신분)·포로 처리.',
     외교: '동맹·혼인 동맹·공동작전·원조 요청·화친(선물)·포로 교환·화해 사절(금·보물로 원한 풀기)·항복 권고·동맹 파기·천자 헌상(관직과 명성)·관계 일람.',

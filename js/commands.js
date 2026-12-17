@@ -14,7 +14,9 @@ const Cmd = (() => {
   async function pickOff(cid, title, opts = {}) {
     let list = (opts.fac ? Game.facOffs(C(cid).f).filter(o => o.st === 'serve') : opts.all ? Game.serving(cid) : avail(cid)).filter(opts.filter || (() => true));
     if (!list.length) { Audio8.sfx('err'); await msg(opts.none || '실행할 수 있는 무장이 없습니다.'); return null; }
-    const r = await UI.table(title, Game.offCols(opts.cols || ['n', 'role', 'w', 'i', 'c', 'sol', 'tr', 'loy']), list, { multi: opts.multi, max: opts.max, info: opts.info });
+    const cols = Game.offCols(opts.cols || ['n', 'role', 'w', 'i', 'c', 'sol', 'tr', 'loy']);
+    if (opts.score) cols.splice(1, 0, { k: 'recommend', label: '예상 효과', v: opts.score, f: o => '+' + fmt(opts.score(o)) });
+    const r = await UI.table(title, cols, list, { multi: opts.multi, max: opts.max, info: opts.info, search: list.length >= 7 ? o => o.n : false, searchPh: '무장 이름 검색', sortKey: opts.score ? 'recommend' : null });
     return r ? (opts.multi ? r : r[0]) : null;
   }
   const done = o => { o.done = true; o.merit = (o.merit || 0) + 1; };
@@ -66,7 +68,7 @@ const Cmd = (() => {
         await UI.msg(CITIES[t].n + ' 공략이라... ' + (known ? '' : '적정이 불분명하나, ') + line, { o: sv, auto: 2600 });
       }
     }
-    const rice = await UI.number('가져갈 군량', { min: 0, max: c.rice, value: Math.min(c.rice, Math.ceil(sol / 1000 * 30 * 10)), step: 100, unit: ' 섬', text: '병사 ' + fmt(sol) + '명. 하루 소비 약 ' + fmt(Math.ceil(sol / 1000 * 10)) + ' 섬 (최대 30일)', extra: v => '약 ' + Math.floor(v / Math.max(1, Math.ceil(sol / 1000 * 10))) + '일분' });
+    const rice = await UI.number('가져갈 군량', { min: 0, max: c.rice, value: Math.min(c.rice, Math.ceil(sol / 1000 * 30 * 10)), step: 100, unit: ' 섬', presets: [10,20,30].map(d => ({label:d+'일분',value:Math.min(c.rice,Math.ceil(sol / 1000 * 10 * d))})), text: '병사 ' + fmt(sol) + '명. 하루 소비 약 ' + fmt(Math.ceil(sol / 1000 * 10)) + ' 섬 (최대 30일)', extra: v => '약 ' + Math.floor(v / Math.max(1, Math.ceil(sol / 1000 * 10))) + '일분' });
     if (rice === null) return;
     const gold = await UI.number('가져갈 금 (점령 시 도시에 편입)', { min: 0, max: c.gold, value: 0, step: 10 }); if (gold === null) return;
     // 총대장 선택
@@ -79,7 +81,7 @@ const Cmd = (() => {
       wp = {}; let cap = offs.length - 1;
       for (const k of KS) { const mx = Math.min(E[k], cap); if (mx < 1) continue; const n = await UI.number(War.WPN[k].n + ' 편성 (보유 ' + E[k] + '기)', { min: 0, max: mx, value: Math.min(mx, 1), step: 1, text: War.WPN[k].d + '\n무장 1명당 1기를 맡습니다. 전투에서 격파당하면 사라집니다.' }); if (n === null) return; wp[k] = n; cap -= n; }
     }
-    if (pre != null && !await UI.confirm(cmpText(order, t, f, jd), { title: '출진 전 전력 비교' })) return;
+    if (!await UI.confirm(cmpText(order, t, f, jd), { title: '출진 전 전력 비교' })) return;
     c.rice -= rice; c.gold -= gold; order.forEach(done);
     Audio8.sfx('march'); await UI.msg(lead.n + ' 등 ' + offs.length + '명이 ' + CITIES[t].n + '을(를) 향해 출진합니다!', { img: 'march', auto: 1400 }); await MapView.fly(cid, t, 'army', Game.factionColor(f));
     await War.attack(f, cid, t, order, rice, gold, wp);
@@ -268,7 +270,7 @@ const Cmd = (() => {
       if (t === null || t === undefined) return; c.tax = t; Audio8.sfx('ok'); UI.toast(CITIES[cid].n + ' 세율: ' + ['낮음', '보통', '높음'][t]); return;
     }
     const isGive = v === 'give';
-    const o = await pickOff(cid, { land: '개간', flood: '치수', comm: '상업 투자', give: '시혜', def: '축성' }[v] + ' 담당 무장', { cols: ['n', 'i', 'w', 'c', 'sk', 'loy'] }); if (!o) return;
+    const o = await pickOff(cid, { land: '개간', flood: '치수', comm: '상업 투자', give: '시혜', def: '축성' }[v] + ' 담당 무장', { cols: ['n', 'i', 'w', 'c', 'sk', 'loy'], score: o => preview(v, c, o, Math.min(isGive ? c.rice : c.gold, isGive ? 1000 : 200)) }); if (!o) return;
     const res = isGive ? c.rice : c.gold;
     if (res < 10) { await msg(isGive ? '쌀이 부족합니다.' : '금이 부족합니다.'); return; }
     const amt = await UI.number(isGive ? '백성에게 나눌 쌀' : '투입할 금', { min: 10, max: res, value: Math.min(res, isGive ? 1000 : 200), step: 10, extra: x => '예상 효과 +' + preview(v, c, o, x) });

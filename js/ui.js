@@ -13,14 +13,16 @@ const UI = (() => {
     lastOpen = performance.now(); D('open', (opts.title || '') + '|' + (content.textContent || '').slice(0, 30) + ' depth=' + (stack.length + 1));
     const ml = el('div', { class: 'mlayer' + (opts.clear ? ' clear' : '') + (opts.bottom ? ' bottom' : '') }); ml._t0 = lastOpen; ml.dataset.lid = ++lid;
     const box = el('div', { class: 'win mbox ' + (opts.cls || ''), style: opts.style || {} });
-    if (opts.title) box.append(el('h2', {}, opts.title));
+    const head = el('div', { class: 'modalhead' });
+    if (opts.title) head.append(el('h2', {}, opts.title));
+    if (!opts.noClose) { const close = el('button', { class: 'btn modalclose', type: 'button', 'aria-label': '창 닫기', onclick: e => { e.stopPropagation(); if (stack[stack.length - 1] === h && !ghost(e)) dismissTop(); } }, '×'); head.append(close); }
+    if (head.childNodes.length) box.append(head);
     box.append(content);
     ml.append(box); layer().append(ml);
     const h = { ml, box, cancel: null, close() { D('close', (box.textContent || '').slice(0, 20)); ml.remove(); const i = stack.indexOf(h); if (i >= 0) stack.splice(i, 1); } };
     stack.push(h);
     if (opts.tapClose) ml.addEventListener('click', e => { if (e.target === ml && !ghost(e)) opts.tapClose(); });
-    // 안전장치: 창을 0.8초 길게 누르면 맨 위 창을 기본값(아니오/취소/다음)으로 닫는다
-    let lp = 0; ml.addEventListener('pointerdown', e => { clearTimeout(lp); lp = setTimeout(() => { if (stack[stack.length - 1] === h) { D('lpcancel', ''); dismissTop(); } }, 800); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ml.addEventListener(ev, () => clearTimeout(lp));
+    // 팝업 내부의 길게 누르기는 입력·스크롤을 취소하지 않는다. 명시적인 닫기 버튼을 사용한다.
     return h;
   }
   // 맨 위 창을 기본 응답으로 닫는다 (기다리는 Promise도 함께 끝낸다)
@@ -112,7 +114,7 @@ const UI = (() => {
     return new Promise(res => {
       const list = el('div', { class: 'menulist content' });
       if (opts.cols) list.style.gridTemplateColumns = 'repeat(' + (opts.cols >= 4 && innerWidth < 960 && items.some(x => x.sub) ? 3 : opts.cols) + ',1fr)'; // 좁은 화면에서는 부제가 있는 4열 메뉴를 3열로
-      const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, list), { title, style: { width: opts.width || (opts.cols >= 3 && items.some(x => x.sub) ? 'min(100%,44em)' : 'min(100%,34em)') }, tapClose: opts.cancel === false ? null : () => { h.close(); res(null); } });
+      const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, list), { title, noClose: opts.cancel === false, style: { width: opts.width || (opts.cols >= 3 && items.some(x => x.sub) ? 'min(100%,44em)' : 'min(100%,34em)') }, tapClose: opts.cancel === false ? null : () => { h.close(); res(null); } });
       for (const it of items) {
         const b = btn([it.label, it.sub ? el('small', {}, it.sub) : null], () => { h.close(); res(it.value); }, it.cls || '');
         if (it.disabled) b.disabled = true;
@@ -163,7 +165,7 @@ const UI = (() => {
   function table(title, cols, rows, opts = {}) {
     return new Promise(res => {
       const sel = new Set(opts.preselect || []);
-      let sortK = null, sortDir = -1, filt = 0, q = '', tab = opts.tab || 0; if (opts.tabs) rows = opts.tabs[tab].rows;
+      let sortK = opts.sortKey || null, sortDir = -1, filt = 0, q = '', tab = opts.tab || 0; if (opts.tabs) rows = opts.tabs[tab].rows;
       const tbar = opts.tabs ? el('div', { class: 'fbar tabs' }) : null;
       const drawT = () => { if (!tbar) return; tbar.innerHTML = ''; opts.tabs.forEach((tb, k) => tbar.append(btn(tb.label, () => { if (k === tab) return; tab = k; rows = tb.rows; filt = 0; sortK = null; drawT(); drawF(); render(); }, k === tab ? 'gold' : ''))); const on = tbar.querySelector('.gold'); if (on && on.scrollIntoView) { try { tbar.scrollLeft = Math.max(0, on.offsetLeft - 40); } catch (e) { } } };
       const fbar = opts.filters && opts.filters.length ? el('div', { class: 'fbar' }) : null;
@@ -181,7 +183,8 @@ const UI = (() => {
         if (sortK) { const c = cols.find(x => x.k === sortK); rs.sort((a, b) => { const x = val(a, c), y = val(b, c); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; }); }
         for (const r of rs) {
           const dis = opts.disabledFn && opts.disabledFn(r);
-          const tr = el('tr', { class: (sel.has(r) ? 'sel ' : '') + (dis ? 'dis' : '') });
+          const tr = el('tr', { class: (sel.has(r) ? 'sel ' : '') + (dis ? 'dis' : ''), tabindex: dis ? '-1' : '0', 'aria-selected': opts.multi ? String(sel.has(r)) : null });
+          tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.click(); } });
           let ci = 0; for (const c of cols) { const raw = val(r, c); const shown = c.f ? c.f(r) : raw; const num = (typeof raw === 'number' && (typeof shown === 'number' || /^(약 )?[-+]?[\d,.]+(%|만|천)?$/.test(String(shown)))) || (typeof shown === 'string' && /^(약 )?[-+]?[\d,.]+(%|만|천)?$/.test(shown)) || shown === '-' || shown === '?'; const txt = typeof shown === 'number' && !Number.isInteger(shown) ? Math.round(shown) : shown; const tn = ci++ === 0 ? (opts.thumb ? opts.thumb(r) : thumbOf(r)) : null; const wi = typeof txt === 'string' && /^⚠\uFE0F?\s/.test(txt); tr.append(tn ? el('td', { class: 't' }, tn, txt) : wi ? el('td', { class: 't' }, el('span', { class: 'wico' }), ' ' + txt.replace(/^⚠\uFE0F?\s*/, '')) : el('td', { class: num ? 'n' : 't' }, txt)); }
           tr.addEventListener('click', e => {
             if (ghost(e)) return;
@@ -197,12 +200,12 @@ const UI = (() => {
         if (opts.multi) info.textContent = (opts.info ? opts.info([...sel]) + '  ' : '') + '선택: ' + sel.size + (opts.max ? '/' + opts.max : '');
         else if (opts.info) info.textContent = opts.info([]);
         else if (opts.tabs && opts.tabs[tab].note) info.textContent = opts.tabs[tab].note(rs);
-        if (q) info.textContent = '검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오');
+        if (q) info.textContent += ' · 검색 「' + q + '」 결과 ' + rs.length + '건' + (rs.length ? '' : ' — 다른 낱말로 찾아 보십시오');
       }
       const h = open(el('div', { class: 'col', style: { minHeight: 0 } }, artFor(title, opts), opts.text ? el('div', {}, opts.text) : null, tbar, sbox, fbar, wrap, info), { title, style: { width: opts.width || 'min(100%,52em)' } });
       drawT(); drawF();
       const bs = el('div', { class: 'mbtns' });
-      if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.max && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
+      if (opts.multi && !opts.noAll) bs.append(btn('전체', () => { for (const r of rows) { if (opts.filters && !opts.filters[filt].fn(r)) continue; if (q && !q.split(/\s+/).every(w => (opts.search === true ? cols.map(c => String(val(r,c))).join(' ') : opts.search(r)).toLowerCase().includes(w))) continue; if (opts.max && sel.size >= opts.max) break; if (!(opts.disabledFn && opts.disabledFn(r))) sel.add(r); } render(); }));
       if (!opts.view) bs.append(btn(opts.cancelLabel || '취소', () => { h.close(); res(null); }, 'red')); // 보기 전용 표는 닫기 버튼 하나만
       if (opts.multi || opts.view) bs.append(btn(opts.okLabel || (opts.view && !opts.multi ? '닫기' : '결정'), () => { if (opts.view) { h.close(); res([]); return; } if (sel.size < ((opts.min ?? 1))) { Audio8.sfx('err'); toast('선택해 주십시오'); return; } h.close(); Audio8.sfx('ok'); res([...sel]); }, 'gold'));
       h.box.append(bs); h.cancel = () => { h.close(); res(opts.view ? [] : null); };
@@ -226,20 +229,24 @@ const UI = (() => {
     return new Promise(res => {
       const min = o.min ?? 0, max = Math.max(min, o.max ?? 100), step = o.step || 1;
       let v = clamp(o.value ?? min, min, max);
-      const disp = el('div', { class: 'numval' });
+      const disp = el('input', { class: 'numval', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', 'aria-label': title + ' 직접 입력', autocomplete: 'off' });
       const sl = el('input', { type: 'range', min, max, step, value: v });
       const extra = el('div', { style: { color: '#bcd', minHeight: '1.2em', fontSize: '.9em' } });
-      const upd = () => { v = clamp(Math.round(v / step) * step, min, max); disp.textContent = fmt(v) + (o.unit || ''); sl.value = v; if (o.extra) extra.textContent = o.extra(v); };
+      const upd = () => { v = clamp(Math.round(v / step) * step, min, max); disp.value = String(v); sl.value = v; if (o.extra) extra.textContent = o.extra(v); };
       sl.addEventListener('input', () => { v = +sl.value; upd(); });
+      const readDirect = () => { const raw = disp.value.trim().replace(/,/g, ''); if (/^-?\d+$/.test(raw) && Number.isFinite(Number(raw))) v = Number(raw); upd(); };
+      disp.addEventListener('change', readDirect); disp.addEventListener('blur', readDirect);
+      disp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); readDirect(); disp.blur(); } });
       const range = max - min;
       const incs = range >= 20000 ? [1000, 5000] : range >= 2000 ? [100, 1000] : range >= 200 ? [10, 100] : [1, 10];
       const st = el('div', { class: 'steps' },
         btn('-' + fmt(incs[1]), () => { v -= incs[1]; upd(); }), btn('-' + fmt(incs[0]), () => { v -= incs[0]; upd(); }),
         btn('+' + fmt(incs[0]), () => { v += incs[0]; upd(); }), btn('+' + fmt(incs[1]), () => { v += incs[1]; upd(); }),
         btn('최소', () => { v = min; upd(); }), btn('절반', () => { v = Math.round((min + max) / 2); upd(); }), btn('3/4', () => { v = Math.round(min + range * .75); upd(); }), btn('최대', () => { v = max; upd(); }));
-      const rk = /금|몸값/.test(title) ? 'gold' : /쌀|군량/.test(title) ? 'rice' : null; const body = el('div', { class: 'numpad' }, o.text ? el('div', {}, o.text) : null, rk ? el('div', { class: 'numrow' }, el('img', { class: 'px resico', src: resIcon(rk), alt: '' }), disp) : disp, sl, st, extra);
+      if (o.presets) for (const p of o.presets) st.append(btn(p.label, () => { v = p.value; upd(); }));
+      const rk = /금|몸값/.test(title) ? 'gold' : /쌀|군량/.test(title) ? 'rice' : null; const body = el('div', { class: 'numpad' }, o.text ? el('div', {}, o.text) : null, el('div', { class: 'numrow' }, rk ? el('img', { class: 'px resico', src: resIcon(rk), alt: '' }) : null, disp, o.unit ? el('span', {}, o.unit) : null), sl, st, extra);
       const h = open(body, { title, style: { width: 'min(100%,32em)' } });
-      h.box.append(el('div', { class: 'mbtns' }, btn('취소', () => { h.close(); res(null); }, 'red'), btn('결정', () => { h.close(); Audio8.sfx('ok'); res(v); }, 'gold'))); h.cancel = () => { h.close(); res(null); };
+      h.box.append(el('div', { class: 'mbtns' }, btn('취소', () => { h.close(); res(null); }, 'red'), btn('결정', () => { readDirect(); h.close(); Audio8.sfx('ok'); res(v); }, 'gold'))); h.cancel = () => { h.close(); res(null); };
       upd();
     });
   }
