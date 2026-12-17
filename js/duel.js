@@ -16,7 +16,7 @@ const Duel = (() => {
       const st = [{ o: a, hp: 0, max: 0, sp: 0, used: false }, { o: b, hp: 0, max: 0, sp: 0, used: false }];
       for (const s of st) { s.max = Math.round(60 + S(s.o, 'w') * 0.7); s.hp = s.max; s.sp = Duel._sp != null && s === st[0] ? Duel._sp : Math.min(40, Math.max(0, S(s.o, 'w') - 70)); }
       const root = el('div', { class: 'duel' });
-      root.append(el('img', { class: 'bgimg px', src: 'assets/img/' + (chance(.5) ? 'duel' : 'duel2') + '.png' }));
+      const arena=Main.settings.classicUI?null:pick(['plain','river','night']);root.append(el('img',{class:'bgimg'+(arena?' duelart':' px'),src:arena?UXArt.url('duel-arena-'+arena):'assets/img/'+(chance(.5)?'duel':'duel2')+'.png',alt:''}));
       const roundEl = el('div', { class: 'dround' }, '일기토');
       const fdiv = st.map((s, i) => {
         const hp = el('i', { style: { width: '100%' } }), sp = el('i', { style: { width: '0%' } });
@@ -29,7 +29,7 @@ const Duel = (() => {
       const ctl = el('div', { class: 'ctl' });
       root.append(roundEl, el('div', { class: 'fighters' }, fdiv[0], el('div', { class: 'vs' }, 'VS'), fdiv[1]), say, ctl);
       document.body.append(root);
-      const upd = () => st.forEach(s => { s.hpEl.style.width = Math.max(0, s.hp / s.max * 100) + '%'; s.spEl.style.width = Math.min(100, s.sp) + '%'; s.div.classList.toggle('full', s.sp >= 100 && !s.used); });
+      const upd=()=>st.forEach(s=>{s.hpEl.style.width=clamp(s.hp/s.max*100,0,100)+'%';s.spEl.style.width=clamp(s.sp,0,100)+'%';s.div.querySelector('.nm').textContent=s.o.n+' · 무력 '+S(s.o,'w')+' · 체력 '+Math.max(0,s.hp)+'/'+s.max+' · 기세 '+Math.min(100,Math.round(s.sp));s.div.classList.toggle('full',s.sp>=100&&!s.used);});upd();
       const talk = (i, t, ms = 1100) => { const b = st[i].bub; b.textContent = t; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), fast ? ms * .5 : ms); };
       const popDmg = (i, t, col) => { const p = el('div', { class: 'dmg', style: { color: col || '#ff6' } }, t); st[i].div.append(p); setTimeout(() => p.remove(), 900); };
       const lunge = async i => { const d = st[i].div; d.classList.remove('lunge0', 'lunge1'); void d.offsetWidth; d.classList.add('lunge' + i); await wait(220); };
@@ -40,7 +40,7 @@ const Duel = (() => {
         ctl.append(el('div', { style: { width: '100%', textAlign: 'center', color: 'var(--gold)' } }, s.o.n + '의 행동  (기세 ' + Math.min(100, Math.round(s.sp)) + ')'));
         const opts = [['atk', '공격'], ['big', '강타'], ['def', '방어'], ['run', '도주']];
         if (s.sp >= 100 && !s.used) opts.splice(2, 0, ['sp', '★' + specialOf(s.o, S)]);
-        for (const [k, l] of opts) ctl.append(UI.btn(l, () => { ctl.innerHTML = ''; res(k); }, k === 'sp' ? 'red' : k === 'big' ? 'red' : k === 'run' ? '' : 'gold'));
+        for (const [k,l] of opts)ctl.append(UI.btn([el('img',{class:'duelicon',src:UXArt.url('duel-'+k),alt:''}),l],()=>{ctl.innerHTML='';res(k);}, k === 'sp' ? 'red' : k === 'big' ? 'red' : k === 'run' ? '' : 'gold'));
       });
       talk(0, pick(OPEN[0]), 1400); await wait(700); talk(1, pick(OPEN[1]), 1400); await wait(900);
       let result = null, winner = 0, lastSp = -1;
