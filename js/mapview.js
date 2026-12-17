@@ -23,7 +23,7 @@ const MapView = (() => {
   let base = null, baseSeason = null, over = null, prov = null, land = null, cv, ctx, wrap;
   const cam = { x: MW / 2, y: MH / 2, z: 1 };
   let onPeek = null, onPeekEnd = null, peeked = false, swallow = false; // 59차: 길게 눌러 도시 미리보기(손을 떼면 닫힘)
-  let onTap = null, highlight = new Set(), selected = -1, dirty = true, marks = [];
+  let mode='faction'; let onTap = null, highlight = new Set(), selected = -1, dirty = true, marks = [];
   function vnoise(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; const h = (a, b) => (hashStr(a + ',' + b + ',' + s) % 1000) / 1000; const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v; }
   function buildLand() {
     const c = document.createElement('canvas'); c.width = MW; c.height = MH; const g = c.getContext('2d');
@@ -246,7 +246,7 @@ const MapView = (() => {
     ctx.font = 'bold ' + fs + 'px Galmuri11, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     const cs = clamp(s * 5.5, 12, 30); // 성 아이콘 크기
     // 날씨 아이콘 배치(55차): 확대 단계에 따라 9px(×1) → 18px(×2). 성·이름표·다른 아이콘과 겹치지 않는 자리(우상·좌상·우·좌·위)를 고르고, 자리가 없으면 그 도시는 생략한다
-    lastCs = cs; const wxS = cs >= 12 ? 18 : 9, wxOcc = [], wxPlaced = [], wxOn_ = Main.settings && Main.settings.wxicon !== false && Game.G;
+    lastCs = cs; const wxS = cs >= 12 ? 18 : 9, wxOcc = [], wxPlaced = [], wxOn_ = mode==='faction' && Main.settings && Main.settings.wxicon !== false && Game.G;
     if (wxOn_) for (const c of CITIES) { const [x, y] = toScreen(c.lon, c.lat); if (x < -60 || y < -60 || x > vw + 60 || y > vh + 60) continue; const tw = ctx.measureText(c.n).width + 6; wxOcc.push({ id: c.id, r: [x - cs * .5, y - cs * .75, cs, cs * 1.2] }, { id: c.id, r: [x - tw / 2, y + cs * .62, tw, fs + 3] }); }
     const hit = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
     const wxSlot = (c, x, y) => { for (const S of wxS > 9 ? [wxS, 9] : [9]) { const m = 1, cand = [[x + cs * .55, y - cs * .8 - S * .4], [x - cs * .55 - S, y - cs * .8 - S * .4], [x + cs * .65, y - S / 2], [x - cs * .65 - S, y - S / 2], [x - S / 2, y - cs * .8 - S], [x + cs * .65, y + cs * .3], [x - cs * .65 - S, y + cs * .3], [x + cs * 1.0, y - cs * .8 - S * .4], [x - cs * 1.0 - S, y - cs * .8 - S * .4], [x + cs * 1.05, y - S / 2], [x - cs * 1.05 - S, y - S / 2], [x - S / 2, y - cs * 1.15 - S]]; for (const [cx, cy] of cand) { const r = [Math.round(cx) - m, Math.round(cy) - m, S + 2 * m, S + 2 * m]; if (wxOcc.some(o => hit(r, o.r)) || wxPlaced.some(p => hit(r, p))) continue; wxPlaced.push(r); return { r, S }; } } return null; };
@@ -256,7 +256,7 @@ const MapView = (() => {
       if (highlight.has(c.id)) { ctx.strokeStyle = blink ? '#fff060' : '#ff8020'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, cs * 1.05, 0, 7); ctx.stroke(); }
       if (selected === c.id) { ctx.strokeStyle = blink ? '#ffffff' : '#ffe040'; ctx.lineWidth = 2.5; ctx.strokeRect(x - cs * .95, y - cs * .9, cs * 1.9, cs * 1.6); }
       { const cc = Game.C(c.id), dev = cc ? cc.pop / 200000 + (cc.comm || 0) / 250 + (cc.def || 0) / 500 : 1; castle(x, y, cs * (dev < 1.6 ? .88 : dev > 5 ? 1.08 : 1), col, dev < 1.6 ? 0 : dev < 3.2 ? 1 : dev < 5 ? 2 : 3); } // 발전도에 따라 성의 모습이 달라진다
-      const label = c.n; const tw = ctx.measureText(label).width + 6;
+      const cc=Game.C(c.id),vf=Game.viewF(),kn=vf>=0&&Game.known(vf,c.id),mine=cc.f===vf&&vf>=0;let data='';if(mode==='military')data=kn?fmt(Game.citySol(c.id)):vf>=0&&Game.near(vf,c.id)?Game.approxN(Math.round(Game.citySol(c.id)/5000)*5000):'?';if(mode==='economy')data=kn?'쌀 '+fmt(cc.rice):'?';if(mode==='corps')data=mine?(cc.deleg?(cc.corps?cc.corps+'군단':'위임'):'직할'):'—';const label=c.n+(data?' · '+data:'');const tw=ctx.measureText(label).width+6;
       ctx.fillStyle = 'rgba(10,10,30,.78)'; ctx.fillRect(x - tw / 2, y + cs * .62, tw, fs + 3);
       ctx.fillStyle = f >= 0 ? '#fff' : '#d8d0b8'; ctx.fillText(label, x, y + cs * .62 + 2);
       if (wxOn_) { const w = wxOf(c.id); if (w) { const sl = wxSlot(c, x, y); if (sl) { ctx.fillStyle = 'rgba(8,10,34,.72)'; ctx.fillRect(sl.r[0], sl.r[1], sl.r[2], sl.r[3]); ctx.drawImage(wxIcon(w), sl.r[0] + 1, sl.r[1] + 1, sl.S, sl.S); } } }
@@ -284,7 +284,7 @@ const MapView = (() => {
     if (tier === 0) { ctx.fillStyle = '#6c5030'; ctx.fillRect(x - 3.4 * u, y + 2.6 * u, 6.8 * u, 0.5 * u); } // 소읍: 목책
   }
   return {
-    get _cs() { return lastCs; }, attach, buildOverlay, centerOn, zoomBy, wxDens,
+    get mode(){return mode;},set mode(v){if(['faction','military','economy','corps'].includes(v)){mode=v;dirty=true;}},get _cs() { return lastCs; }, attach, buildOverlay, centerOn, zoomBy, wxDens,
     swallowTap() { swallow = true; setTimeout(() => { swallow = false; }, 450); }, screenOf(id) { const c = CITIES[id], [x, y] = toScreen(c.lon, c.lat), r = cv.getBoundingClientRect(); return [x + r.left, y + r.top]; }, set onTap(f) { onTap = f; }, set onPeek(f) { onPeek = f; }, set onPeekEnd(f) { onPeekEnd = f; }, setHighlight(ids) { highlight = new Set(ids || []); dirty = true; }, select(id) { selected = id; dirty = true; },
     setMarks(m) { marks = m || []; dirty = true; }, fly, redraw() { dirty = true; }, invalidate() { over = null; dirty = true; }, get cam() { return cam; }
   };
